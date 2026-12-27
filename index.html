@@ -7,8 +7,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>MOTOTAXI: CARACAS RUSH</title>
-    <script type="module" crossorigin src="./assets/index-r10J_0SR.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DUo-IZME.css">
+    <script type="module" crossorigin src="./assets/index-DaC5tuIG.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Cht8nsvs.css">
   </head>
   <body>
     <div id="game-root">
@@ -121,21 +121,40 @@
               <button class="t-btn t-mini" id="t-pause" type="button" aria-label="Pausa">⏸️</button>
               <button class="t-btn t-mini" id="t-cam" type="button" aria-label="Cámara">🎥</button>
               <button class="t-btn t-mini" id="t-radio" type="button" aria-label="Radio">📻</button>
-              <button class="t-btn t-horn" id="t-horn" type="button" aria-label="Corneta">📢</button>
+              <button class="t-btn t-mini t-tilt-btn" id="t-tilt-toggle" type="button" aria-label="Giroscopio">📱<small>GIRO</small></button>
+              <button class="t-btn t-mini tilt-only" id="t-recenter" type="button" aria-label="Calibrar centro">⚖️</button>
             </div>
-            <div class="touch-steer-row">
+            <!-- Classic button-steering row (hidden when Tilt Mode is ON) -->
+            <div class="touch-steer-row buttons-only">
               <button class="t-btn t-steer" data-hold="KeyA" type="button" aria-label="Izquierda">◀</button>
               <button class="t-btn t-steer" data-hold="KeyD" type="button" aria-label="Derecha">▶</button>
+              <button class="t-btn t-horn" id="t-horn-btn" type="button" aria-label="Corneta">📢</button>
             </div>
+            <!-- Ergonomic Tilt-Mode left cluster (Brake + Caballito + Horn!) -->
+            <div class="touch-action-row tilt-only">
+              <button class="t-btn t-stunt" data-hold="Space" type="button" aria-label="Caballito">🏍️<small>CABALLITO</small></button>
+              <button class="t-btn t-horn-lg" id="t-horn-tilt" type="button" aria-label="Corneta">📢<small>CORNETA</small></button>
+            </div>
+            <div class="touch-pedal-row tilt-only">
+              <button class="t-btn t-brake-lg" data-hold="KeyS" type="button" aria-label="Freno">🛑<small>FRENO</small></button>
+            </div>
+          </div>
+
+          <!-- Live Tilt Steering Indicator (shown in Tilt Mode at bottom center) -->
+          <div class="tilt-meter tilt-only" id="tilt-meter">
+            <span>◄</span>
+            <div class="tilt-track"><div class="tilt-dot" id="tilt-dot"></div></div>
+            <span>►</span>
           </div>
 
           <div class="touch-cluster touch-right">
             <div class="touch-action-row">
-              <button class="t-btn t-stunt" data-hold="Space" type="button" aria-label="Caballito">🏍️<small>CABALLITO</small></button>
+              <button class="t-btn t-stunt buttons-only" data-hold="Space" type="button" aria-label="Caballito">🏍️<small>CABALLITO</small></button>
+              <button class="t-btn t-autogas" id="t-autogas" type="button" aria-label="Auto-Gas">🔄<small>AUTO</small></button>
               <button class="t-btn t-turbo" data-hold="ShiftLeft" type="button" aria-label="Turbo">🔥<small>TURBO</small></button>
             </div>
             <div class="touch-pedal-row">
-              <button class="t-btn t-brake" data-hold="KeyS" type="button" aria-label="Freno">🛑<small>FRENO</small></button>
+              <button class="t-btn t-brake buttons-only" data-hold="KeyS" type="button" aria-label="Freno">🛑<small>FRENO</small></button>
               <button class="t-btn t-gas" data-hold="KeyW" type="button" aria-label="Acelerar">⚡<small>GAS</small></button>
             </div>
           </div>
@@ -178,7 +197,10 @@
           <section class="tab-panel active" id="tab-dispatch">
             <div class="dispatch-intro">
               <span id="dispatch-vip-hint">Elige una carrerita en tu teléfono y sal disparado por la Fajardo:</span>
-              <button class="btn-small" id="btn-reroll">🔄 Nuevos pedidos</button>
+              <div class="dispatch-actions">
+                <button class="btn-small mobile-only-btn" id="btn-menu-tilt" type="button">📱 Giroscopio: OFF</button>
+                <button class="btn-small" id="btn-reroll" type="button">🔄 Nuevos pedidos</button>
+              </div>
             </div>
             <div class="jobs-grid" id="jobs-grid"></div>
           </section>
