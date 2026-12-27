@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>MOTOTAXI: CARACAS RUSH</title>
+    <script type="module" crossorigin src="./assets/index-3BbqZLjR.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BL-FfcvN.css">
+  </head>
+  <body>
+    <div id="game-root">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Speedlines & Screen FX Overlay -->
+      <canvas id="fx-canvas"></canvas>
+      <div id="damage-flash"></div>
+      <div id="horn-ring"></div>
+
+      <!-- In-Game Arcade HUD -->
+      <div id="hud" class="hidden">
+        <div class="hud-top">
+          <div class="hud-left-stack">
+            <div class="hud-card hud-mission">
+              <div class="hud-label" id="hud-cargo-badge">🏍️ CARRERITA</div>
+              <div class="hud-dest" id="hud-destination">ALTAMIRA</div>
+              <div class="progress-track">
+                <div class="progress-fill" id="hud-progress-fill"></div>
+              </div>
+              <div class="hud-subrow">
+                <span id="hud-distance">1,800 m</span>
+                <span id="hud-integrity-wrap" class="hidden">🎂 <span id="hud-integrity">100%</span></span>
+              </div>
+            </div>
+
+            <!-- Permanent Passenger / Cargo Live Status Box -->
+            <div class="hud-card hud-cargo-widget mood-good" id="hud-cargo-widget">
+              <div class="cargo-avatar" id="hud-cargo-avatar">🏃‍♂️</div>
+              <div class="cargo-info">
+                <div class="cargo-name" id="hud-cargo-name">CHAMO APURADO</div>
+                <div class="cargo-state" id="hud-cargo-state">ACTIVO · BUEN RITMO</div>
+                <div class="cargo-meter-row">
+                  <span id="hud-cargo-meter-label">ADRENALINA</span>
+                  <div class="cargo-meter-track">
+                    <div class="cargo-meter-fill" id="hud-cargo-meter-fill"></div>
+                  </div>
+                  <strong id="hud-cargo-meter-val">100%</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-card hud-timer-card" id="hud-timer-card">
+            <div class="hud-label">TIEMPO</div>
+            <div class="hud-timer" id="hud-timer">45.0</div>
+            <div class="hud-lives" id="hud-lives" aria-label="Vidas">❤️❤️❤️</div>
+          </div>
+
+          <div class="hud-card hud-score">
+            <div class="hud-label">PROPINA & PAGO</div>
+            <div class="hud-money" id="hud-run-money">$12.00</div>
+            <div class="hud-combo" id="hud-combo">x1.0</div>
+            <div class="hud-radio-pill" id="hud-radio-pill">🎺 SALSA BRAVA 99.1 <kbd>R</kbd></div>
+          </div>
+        </div>
+
+        <!-- Pique Street Race Live Duel Banner -->
+        <div id="pique-banner" class="hidden">
+          <span class="pique-tag">🔥 PIQUE CALLEJERO · +$35</span>
+          <strong id="pique-status">¡VAS GANANDO!</strong>
+          <span id="pique-dist">280 m</span>
+        </div>
+
+        <!-- Passenger / Line Voice Bubble -->
+        <div id="chatter-box" class="hidden">
+          <span id="chatter-speaker">PASAJERO</span>
+          <span id="chatter-text">¡Dale duro mano que llego tarde!</span>
+        </div>
+
+        <!-- Floating Event Feed -->
+        <div id="event-feed"></div>
+
+        <!-- Bottom Bars -->
+        <div class="hud-bottom">
+          <div class="hud-gauge-block">
+            <div class="gauge-row">
+              <span class="gauge-label">🔥 TURBO <kbd>SHIFT</kbd></span>
+              <div class="gauge-bar">
+                <div class="gauge-fill turbo-fill" id="hud-turbo-fill"></div>
+              </div>
+            </div>
+            <div class="gauge-row">
+              <span class="gauge-label">📢 CORNETA <kbd>E</kbd>/<kbd>H</kbd></span>
+              <div class="gauge-bar short">
+                <div class="gauge-fill horn-fill" id="hud-horn-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-speed-block">
+            <div class="speed-number" id="hud-speed">0</div>
+            <div class="speed-unit">KM/H</div>
+            <div class="wheelie-badge hidden" id="hud-wheelie-badge">🔥 CABALLITO</div>
+            <div class="contravia-badge hidden" id="hud-contravia-badge">⚠️ CONTRAVÍA · x2</div>
+          </div>
+
+          <div class="hud-controls-mini">
+            <div><kbd>W</kbd><kbd>S</kbd> Gas / Freno · <kbd>A</kbd><kbd>D</kbd> Esquivar</div>
+            <div><kbd>ESPACIO</kbd> Caballito · <kbd>C</kbd> Cámara</div>
+            <div><kbd>E</kbd> Corneta · <kbd>SHIFT</kbd> Turbo</div>
+            <div><kbd>R</kbd> Radio · <kbd>M</kbd> Mute · <kbd>P</kbd> Pausa</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Title / Phone Dispatch / Taller Overlay -->
+      <div id="menu-overlay">
+        <div class="menu-shell">
+          <header class="menu-header">
+            <div class="title-stack">
+              <div class="eyebrow">AUTOPISTA FRANCISCO FAJARDO · 18:15</div>
+              <h1>MOTOTAXI<span>CARACAS RUSH</span></h1>
+            </div>
+            <div class="wallet-pill">
+              <div class="rep-row" id="menu-reputation">⭐ 3.8 · MOTOTAXISTA NOVATO</div>
+              <span class="wallet-amount" id="menu-bank">$0.00</span>
+              <span class="bike-tier" id="menu-bike-name">BERA MILAN 150</span>
+            </div>
+          </header>
+
+          <nav class="menu-tabs">
+            <button class="tab-btn active" data-tab="dispatch">📱 CARRERITAS</button>
+            <button class="tab-btn" data-tab="garage">🏍️ GARAJE & TALLER</button>
+            <button class="tab-btn" data-tab="controls">🎮 CONTROLES</button>
+            <button class="tab-btn mute-toggle" id="btn-mute-menu" title="Activar/Silenciar audio">🔊</button>
+          </nav>
+
+          <!-- Tab: Carreritas Dispatch -->
+          <section class="tab-panel active" id="tab-dispatch">
+            <div class="dispatch-intro">
+              <span id="dispatch-vip-hint">Elige una carrerita en tu teléfono y sal disparado por la Fajardo:</span>
+              <button class="btn-small" id="btn-reroll">🔄 Nuevos pedidos</button>
+            </div>
+            <div class="jobs-grid" id="jobs-grid"></div>
+          </section>
+
+          <!-- Tab: Garaje & Taller Criollo -->
+          <section class="tab-panel" id="tab-garage">
+            <div class="garage-section-head">
+              <div>
+                <div class="garage-kicker">CONCESIONARIO & GARAJE</div>
+                <div class="garage-subtitle">Haz clic en una moto para verla en 3D, comprarla o equiparla:</div>
+              </div>
+              <span class="garage-owned-count" id="garage-owned-count">1 / 5 MOTOS</span>
+            </div>
+            <div class="bikes-grid" id="bikes-grid"></div>
+
+            <div class="garage-divider">
+              <div class="garage-taller-title" id="garage-taller-title">🔧 MEJORAS PARA: BERA MILAN 150</div>
+              <span class="garage-lock-note hidden" id="garage-lock-note">🔒 Compra esta moto primero para instalarle piezas</span>
+            </div>
+            <div class="taller-grid" id="taller-grid"></div>
+
+            <div class="garage-divider">
+              <div class="garage-taller-title">🎨 PINTURA, LUCES NEÓN Y EQUIPO DEL PILOTO</div>
+              <span class="garage-subtitle">Se ven en vivo en 3ra persona y brillan de noche</span>
+            </div>
+            <div class="cosmetics-wrap" id="cosmetics-wrap"></div>
+
+            <div class="taller-footer">
+              <span class="taller-tip">💡 Cada moto tiene sus propias mejoras. Las luces neón resaltan brutal de noche y con lluvia.</span>
+              <button class="btn-small danger" id="btn-reset-save">Reiniciar progreso</button>
+            </div>
+          </section>
+
+          <!-- Tab: Controls -->
+          <section class="tab-panel" id="tab-controls">
+            <div class="controls-grid">
+              <div class="ctrl-item"><kbd>W</kbd> / <kbd>↑</kbd><div><strong>Acelerar</strong><span>Dale rosca al puño</span></div></div>
+              <div class="ctrl-item"><kbd>S</kbd> / <kbd>↓</kbd><div><strong>Frenar</strong><span>Clave para no chocar busetas</span></div></div>
+              <div class="ctrl-item"><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd><div><strong>Inclinar / Esquivar</strong><span>Cuela entre canales (chupa espejo)</span></div></div>
+              <div class="ctrl-item"><kbd>ESPACIO</kbd><div><strong>Caballito (Wheelie)</strong><span>Pasa por encima de huecos y recarga turbo</span></div></div>
+              <div class="ctrl-item"><kbd>E</kbd> o <kbd>H</kbd><div><strong>Corneta (Claxon)</strong><span>Recarga rápido, pero no todos te hacen caso</span></div></div>
+              <div class="ctrl-item"><kbd>SHIFT</kbd><div><strong>Turbo Criollo</strong><span>Explosión de velocidad cuando tengas barra</span></div></div>
+              <div class="ctrl-item"><kbd>C</kbd><div><strong>Cambiar Cámara</strong><span>Alterna entre 3ra persona y 1ra persona</span></div></div>
+              <div class="ctrl-item"><kbd>R</kbd><div><strong>Radio de la Línea</strong><span>Cambia entre Salsa Brava 99.1, Noche Caraqueña y Apagada</span></div></div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- Wreck / Ambulance Cinematic Banner -->
+      <div id="wreck-banner" class="hidden">
+        <div class="wreck-title">🚑 ¡TE VOLVISTE LEÑA!</div>
+        <div class="wreck-sub">LA AMBULANCIA VIENE EN CAMINO...</div>
+      </div>
+
+      <!-- Run Result Modal -->
+      <div id="result-overlay" class="hidden">
+        <div class="result-card">
+          <div class="result-badge" id="result-badge">¡CARRERITA COMPLETADA!</div>
+          <h2 id="result-title">LLEGASTE A ALTAMIRA</h2>
+          <p class="result-quote" id="result-quote">"¡Qué máquina hermano, 5 estrellas!"</p>
+          <div class="result-breakdown" id="result-breakdown"></div>
+          <div class="result-total">
+            <span>TOTAL GANADO</span>
+            <strong id="result-total-amount">+$18.50</strong>
+          </div>
+          <div class="result-actions">
+            <button class="btn-primary" id="btn-next-job">📱 OTRA CARRERITA</button>
+            <button class="btn-secondary" id="btn-go-taller">🏍️ IR AL GARAJE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pause-overlay" class="hidden">
+        <div class="pause-card">
+          <h2>⏸️ PAUSA</h2>
+          <p>Bajando las revoluciones un momento...</p>
+          <div class="result-actions">
+            <button class="btn-primary" id="btn-resume">▶ SEGUIR RODANDO</button>
+            <button class="btn-secondary" id="btn-abort">📱 VOLVER AL TELÉFONO</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </body>
+</html>
