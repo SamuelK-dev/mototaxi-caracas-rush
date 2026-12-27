@@ -87,6 +87,9 @@ const btnGoTaller = document.getElementById('btn-go-taller') as HTMLButtonElemen
 const pauseOverlay = document.getElementById('pause-overlay') as HTMLDivElement;
 const btnResume = document.getElementById('btn-resume') as HTMLButtonElement;
 const btnAbort = document.getElementById('btn-abort') as HTMLButtonElement;
+const rotateOverlay = document.getElementById('rotate-overlay') as HTMLDivElement;
+const btnDismissRotate = document.getElementById('btn-dismiss-rotate') as HTMLButtonElement;
+const touchControlsEl = document.getElementById('touch-controls') as HTMLDivElement;
 
 let save: SaveData = loadSave();
 let inspectedBikeId: BikeId = save.selectedBikeId;
@@ -644,6 +647,97 @@ btnAbort.addEventListener('click', () => {
   engine.returnToMenu();
   renderMenuState();
   menuOverlay.classList.remove('hidden');
+});
+
+// ===== MOBILE / TOUCH LANDSCAPE SUPPORT =====
+const isTouchDevice =
+  'ontouchstart' in window ||
+  navigator.maxTouchPoints > 0 ||
+  window.matchMedia('(pointer: coarse)').matches;
+
+if (isTouchDevice) {
+  document.body.classList.add('is-touch');
+}
+
+let rotateDismissed = false;
+function checkOrientationPrompt(): void {
+  if (!isTouchDevice || rotateDismissed) {
+    rotateOverlay.classList.add('hidden');
+    return;
+  }
+  const isPortrait = window.innerHeight > window.innerWidth * 1.05;
+  rotateOverlay.classList.toggle('hidden', !isPortrait);
+}
+
+btnDismissRotate.addEventListener('click', () => {
+  rotateDismissed = true;
+  rotateOverlay.classList.add('hidden');
+});
+
+window.addEventListener('resize', checkOrientationPrompt);
+window.addEventListener('orientationchange', checkOrientationPrompt);
+checkOrientationPrompt();
+
+// Prevent context menu & pinch/double-tap interference on touch controls
+touchControlsEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// Multi-touch hold buttons (Steer Left/Right, Gas, Brake, Caballito, Turbo)
+const activeTouchKeys = new Set<string>();
+document.querySelectorAll<HTMLButtonElement>('#touch-controls [data-hold]').forEach((btn) => {
+  const code = btn.getAttribute('data-hold')!;
+
+  const press = (e: PointerEvent) => {
+    e.preventDefault();
+    engine.audio.unlock();
+    try {
+      btn.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore capture errors on synthetic events
+    }
+    btn.classList.add('pressed');
+    activeTouchKeys.add(code);
+    engine.setVirtualKey(code, true);
+  };
+
+  const release = (e: PointerEvent) => {
+    e.preventDefault();
+    btn.classList.remove('pressed');
+    activeTouchKeys.delete(code);
+    engine.setVirtualKey(code, false);
+  };
+
+  btn.addEventListener('pointerdown', press);
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('lostpointercapture', release);
+});
+
+// Tap action buttons (Horn, Camera, Radio, Pause)
+const bindTap = (id: string, fn: () => void) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    el.classList.add('pressed');
+    fn();
+  });
+  const clear = () => el.classList.remove('pressed');
+  el.addEventListener('pointerup', clear);
+  el.addEventListener('pointercancel', clear);
+};
+
+bindTap('t-horn', () => engine.pressHorn());
+bindTap('t-cam', () => engine.toggleCamera());
+bindTap('t-radio', () => engine.cycleRadio());
+bindTap('t-pause', () => engine.setPaused(true));
+
+// Release any held touch keys if browser loses focus
+window.addEventListener('blur', () => {
+  for (const code of activeTouchKeys) {
+    engine.setVirtualKey(code, false);
+  }
+  activeTouchKeys.clear();
+  document.querySelectorAll('#touch-controls .pressed').forEach((el) => el.classList.remove('pressed'));
 });
 
 // Initial render

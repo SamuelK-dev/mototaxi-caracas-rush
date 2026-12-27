@@ -206,6 +206,38 @@ export class MototaxiEngine {
     this.fxCanvas.height = window.innerHeight;
   }
 
+  public setVirtualKey(code: string, pressed: boolean): void {
+    if (pressed) {
+      this.keys.add(code);
+    } else {
+      this.keys.delete(code);
+    }
+  }
+
+  public pressHorn(): void {
+    if (this.mode === 'playing') {
+      this.audio.unlock();
+      this.triggerHorn();
+    }
+  }
+
+  public toggleCamera(): void {
+    if (this.mode !== 'playing') return;
+    this.cameraMode = this.cameraMode === 'third' ? 'first' : 'third';
+    this.applyCameraVisibility();
+    this.callbacks.onEventPopup(
+      this.cameraMode === 'third' ? '🎥 CÁMARA: TERCERA PERSONA' : '🎥 CÁMARA: PRIMERA PERSONA',
+      '#e2e8f0'
+    );
+  }
+
+  public cycleRadio(): void {
+    if (this.mode !== 'playing') return;
+    this.audio.unlock();
+    const station = this.audio.cycleStation();
+    this.callbacks.onEventPopup(`📻 ${RADIO_LABELS[station]}`, '#facc15');
+  }
+
   private handleKeyDown = (e: KeyboardEvent): void => {
     const code = e.code;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
@@ -231,17 +263,11 @@ export class MototaxiEngine {
     }
 
     if (this.mode === 'playing' && code === 'KeyC' && !e.repeat) {
-      this.cameraMode = this.cameraMode === 'third' ? 'first' : 'third';
-      this.applyCameraVisibility();
-      this.callbacks.onEventPopup(
-        this.cameraMode === 'third' ? '🎥 CÁMARA: TERCERA PERSONA' : '🎥 CÁMARA: PRIMERA PERSONA',
-        '#e2e8f0'
-      );
+      this.toggleCamera();
     }
 
     if (this.mode === 'playing' && code === 'KeyR' && !e.repeat) {
-      const station = this.audio.cycleStation();
-      this.callbacks.onEventPopup(`📻 ${RADIO_LABELS[station]}`, '#facc15');
+      this.cycleRadio();
     }
 
     this.keys.add(code);

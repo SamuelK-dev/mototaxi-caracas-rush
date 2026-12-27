@@ -14,6 +14,8 @@
   margin: 0;
   padding: 0;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 html,
@@ -22,6 +24,7 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
+  touch-action: manipulation;
   background: #140c2e;
   font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   color: var(--text);
@@ -1464,18 +1467,376 @@ kbd {
   margin-top: 14px;
 }
 
-@media (max-width: 720px) {
+/* ===== MOBILE LANDSCAPE TOUCH CONTROLS & ROTATE PROMPT ===== */
+#touch-controls {
+  display: none;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+}
+
+body.is-touch #touch-controls {
+  display: block;
+}
+
+.touch-cluster {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-left {
+  left: max(14px, env(safe-area-inset-left));
+  align-items: flex-start;
+}
+
+.touch-right {
+  right: max(14px, env(safe-area-inset-right));
+  align-items: flex-end;
+}
+
+.touch-utility-row,
+.touch-steer-row,
+.touch-action-row,
+.touch-pedal-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.t-btn {
+  border: 2px solid rgba(255, 255, 255, 0.34);
+  background: rgba(14, 12, 28, 0.62);
+  color: #fff;
+  border-radius: 16px;
+  font-weight: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  touch-action: none;
+  cursor: pointer;
+  transition: transform 0.06s, background 0.08s;
+}
+
+.t-btn small {
+  font-size: 9px;
+  letter-spacing: 0.6px;
+  margin-top: 1px;
+  opacity: 0.92;
+}
+
+.t-btn.pressed {
+  transform: scale(0.92);
+  background: rgba(255, 209, 102, 0.38);
+  border-color: var(--gold);
+}
+
+.t-steer {
+  width: 72px;
+  height: 66px;
+  font-size: 28px;
+}
+
+.t-gas {
+  width: 76px;
+  height: 68px;
+  font-size: 22px;
+  border-color: rgba(74, 222, 128, 0.72);
+  background: rgba(22, 101, 52, 0.56);
+}
+
+.t-brake {
+  width: 64px;
+  height: 60px;
+  font-size: 18px;
+  border-color: rgba(255, 77, 109, 0.68);
+  background: rgba(127, 29, 29, 0.55);
+}
+
+.t-turbo {
+  width: 68px;
+  height: 52px;
+  font-size: 17px;
+  border-color: rgba(0, 245, 212, 0.72);
+  background: rgba(13, 148, 136, 0.48);
+}
+
+.t-stunt {
+  width: 74px;
+  height: 52px;
+  font-size: 17px;
+  border-color: rgba(251, 146, 60, 0.75);
+  background: rgba(194, 65, 12, 0.48);
+}
+
+.t-horn {
+  width: 52px;
+  height: 44px;
+  font-size: 20px;
+  border-color: rgba(56, 189, 248, 0.75);
+  background: rgba(3, 105, 161, 0.5);
+}
+
+.t-mini {
+  width: 40px;
+  height: 40px;
+  font-size: 16px;
+  border-radius: 12px;
+}
+
+/* Rotate Phone Overlay */
+#rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(12, 8, 24, 0.94);
+  backdrop-filter: blur(8px);
+}
+
+.rotate-card {
+  max-width: 340px;
+  text-align: center;
+  background: rgba(24, 18, 44, 0.96);
+  border: 2px solid var(--gold);
+  border-radius: 18px;
+  padding: 24px 20px;
+}
+
+.rotate-icon {
+  font-size: 52px;
+  margin-bottom: 10px;
+  animation: tiltPhone 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes tiltPhone {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-90deg); }
+}
+
+.rotate-card h2 {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--gold);
+  margin-bottom: 8px;
+}
+
+.rotate-card p {
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.45;
+  margin-bottom: 16px;
+}
+
+/* Compact HUD & Menus for Touch Devices / Mobile Landscape */
+body.is-touch .hud-controls-mini {
+  display: none;
+}
+
+body.is-touch .hud-bottom {
+  justify-content: center;
+  align-items: flex-end;
+  gap: 10px;
+  padding-bottom: 2px;
+}
+
+body.is-touch .hud-gauge-block {
+  min-width: 150px;
+  padding: 6px 10px;
+  gap: 5px;
+}
+
+body.is-touch .hud-gauge-block kbd,
+body.is-touch .hud-radio-pill kbd {
+  display: none;
+}
+
+body.is-touch .hud-speed-block {
+  min-width: 102px;
+  padding: 5px 12px;
+}
+
+body.is-touch .speed-number {
+  font-size: 30px;
+}
+
+@media (max-height: 520px), (pointer: coarse) {
+  #hud {
+    padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  }
+
+  .hud-card {
+    padding: 6px 10px;
+    border-radius: 10px;
+  }
+
+  .hud-left-stack {
+    max-width: 225px;
+    gap: 5px;
+  }
+
+  .hud-dest {
+    font-size: 14px;
+  }
+
+  .hud-label {
+    font-size: 9.5px;
+  }
+
+  .hud-subrow {
+    font-size: 11px;
+  }
+
+  .hud-cargo-widget {
+    padding: 5px 8px;
+    gap: 7px;
+  }
+
+  .cargo-avatar {
+    width: 30px;
+    height: 30px;
+    font-size: 18px;
+  }
+
+  .cargo-name {
+    font-size: 8.5px;
+  }
+
+  .cargo-state {
+    font-size: 10.5px;
+  }
+
+  .hud-timer-card {
+    min-width: 96px;
+  }
+
+  .hud-timer {
+    font-size: 24px;
+  }
+
+  .hud-lives {
+    font-size: 12px;
+    margin-top: 3px;
+  }
+
+  .hud-score {
+    min-width: 132px;
+  }
+
+  .hud-money {
+    font-size: 18px;
+  }
+
+  .hud-radio-pill {
+    font-size: 9px;
+    margin-top: 3px;
+  }
+
+  #chatter-box {
+    top: 72px;
+    padding: 3px 11px;
+  }
+
+  #chatter-text {
+    font-size: 11.5px;
+  }
+
+  #pique-banner {
+    top: 100px;
+    padding: 4px 12px;
+    font-size: 11px;
+  }
+
+  #event-feed {
+    top: 84px;
+    right: max(12px, env(safe-area-inset-right));
+  }
+
+  .event-pill {
+    font-size: 10.5px;
+    padding: 3px 9px;
+  }
+
+  .menu-shell {
+    padding: 14px 16px;
+    max-height: 94vh;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .menu-header {
+    margin-bottom: 10px;
+  }
+
+  .menu-tabs {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+  }
+
+  .tab-btn {
+    padding: 6px 11px;
+    font-size: 11.5px;
+  }
+
+  .jobs-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .job-card {
+    padding: 10px;
+    gap: 6px;
+  }
+
+  .job-desc {
+    font-size: 11px;
+  }
+
+  .btn-accept {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .t-steer {
+    width: 64px;
+    height: 58px;
+    font-size: 24px;
+  }
+
+  .t-gas {
+    width: 68px;
+    height: 60px;
+    font-size: 20px;
+  }
+
+  .t-brake {
+    width: 58px;
+    height: 54px;
+  }
+
+  .t-turbo,
+  .t-stunt {
+    width: 64px;
+    height: 44px;
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 720px) and (orientation: portrait) {
   .hud-controls-mini {
     display: none;
   }
-  .hud-top {
-    grid-template-columns: 1fr auto;
-  }
-  .hud-score {
-    grid-column: 1 / -1;
-    justify-self: stretch;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+  .jobs-grid {
+    grid-template-columns: 1fr;
   }
 }
