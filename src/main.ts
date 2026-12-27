@@ -1,4 +1,5 @@
 import { MototaxiEngine, HudSnapshot } from './game/engine';
+import { TiltController } from './game/tiltControls';
 import { generateJobBoard, getTimeBadge, PASSENGER_QUOTES, pickRandom } from './game/jobs';
 import {
   BIKES,
@@ -90,6 +91,10 @@ const btnAbort = document.getElementById('btn-abort') as HTMLButtonElement;
 const rotateOverlay = document.getElementById('rotate-overlay') as HTMLDivElement;
 const btnDismissRotate = document.getElementById('btn-dismiss-rotate') as HTMLButtonElement;
 const touchControlsEl = document.getElementById('touch-controls') as HTMLDivElement;
+const btnMenuTilt = document.getElementById('btn-menu-tilt') as HTMLButtonElement;
+const btnHudTilt = document.getElementById('t-tilt-toggle') as HTMLButtonElement;
+const btnAutoGas = document.getElementById('t-autogas') as HTMLButtonElement;
+const tiltDot = document.getElementById('tilt-dot') as HTMLDivElement;
 
 let save: SaveData = loadSave();
 let inspectedBikeId: BikeId = save.selectedBikeId;
@@ -726,10 +731,77 @@ const bindTap = (id: string, fn: () => void) => {
   el.addEventListener('pointercancel', clear);
 };
 
-bindTap('t-horn', () => engine.pressHorn());
+bindTap('t-horn-btn', () => engine.pressHorn());
+bindTap('t-horn-tilt', () => engine.pressHorn());
 bindTap('t-cam', () => engine.toggleCamera());
 bindTap('t-radio', () => engine.cycleRadio());
 bindTap('t-pause', () => engine.setPaused(true));
+
+// ===== GYROSCOPE / TILT-TO-STEER & AUTO-GAS =====
+const tiltController = new TiltController((steer) => {
+  engine.setAnalogSteer(steer);
+  // Move live indicator dot (-1..+1 -> 8%..92%)
+  const pct = 50 + steer * 42;
+  tiltDot.style.left = `${pct.toFixed(1)}%`;
+});
+
+function syncMobileModeUI(): void {
+  const on = tiltController.isEnabled();
+  document.body.classList.toggle('tilt-mode', on);
+  btnMenuTilt.textContent = on ? '📱 Giroscopio: ON' : '📱 Giroscopio: OFF';
+  btnMenuTilt.classList.toggle('active-toggle', on);
+  btnHudTilt.classList.toggle('active-toggle', on);
+  btnHudTilt.innerHTML = on ? '📱<small>ON</small>' : '📱<small>GIRO</small>';
+
+  const ag = engine.isAutoGas();
+  btnAutoGas.classList.toggle('active-toggle', ag);
+  btnAutoGas.innerHTML = ag ? '🔄<small>AUTO ON</small>' : '🔄<small>AUTO</small>';
+}
+
+async function toggleTiltMode(): Promise<void> {
+  engine.audio.unlock();
+  if (tiltController.isEnabled()) {
+    tiltController.disable();
+    syncMobileModeUI();
+    pushEventPopup('🎮 DIRECCIÓN POR BOTONES', '#e2e8f0');
+    return;
+  }
+
+  const res = await tiltController.enable();
+  if (!res.ok) {
+    pushEventPopup(`⚠️ ${res.reason ?? 'Giroscopio no disponible'}`, '#fb923c');
+    window.alert(res.reason ?? 'No se pudo activar el giroscopio en este navegador.');
+    return;
+  }
+
+  // Turning on Tilt Mode also enables Auto-Gas by default (toggleable with AUTO button!)
+  engine.setAutoGas(true);
+  syncMobileModeUI();
+  pushEventPopup('📱 ¡GIROSCOPIO + AUTO-GAS ACTIVADOS!', '#00f5d4');
+}
+
+btnMenuTilt.addEventListener('click', () => {
+  void toggleTiltMode();
+});
+
+btnHudTilt.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  void toggleTiltMode();
+});
+
+bindTap('t-recenter', () => {
+  tiltController.recenter();
+  pushEventPopup('⚖️ GIROSCOPIO CALIBRADO', '#38bdf8');
+});
+
+bindTap('t-autogas', () => {
+  const next = !engine.isAutoGas();
+  engine.setAutoGas(next);
+  syncMobileModeUI();
+  pushEventPopup(next ? '⚡ AUTO-GAS ACTIVADO' : '⚡ AUTO-GAS APAGADO', '#4ade80');
+});
+
+syncMobileModeUI();
 
 // Release any held touch keys if browser loses focus
 window.addEventListener('blur', () => {

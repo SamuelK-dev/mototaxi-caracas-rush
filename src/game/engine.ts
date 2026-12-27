@@ -85,6 +85,8 @@ export class MototaxiEngine {
   private callbacks: EngineCallbacks;
 
   private keys = new Set<string>();
+  private analogSteer = 0;
+  private autoGas = false;
   private mode: 'menu' | 'playing' | 'paused' | 'wrecked' | 'result' = 'menu';
   private cameraMode: 'third' | 'first' = 'third'; // Default 3rd-person to see rider + cargo/passenger!
   private wreckActive = false;
@@ -212,6 +214,18 @@ export class MototaxiEngine {
     } else {
       this.keys.delete(code);
     }
+  }
+
+  public setAnalogSteer(steer: number): void {
+    this.analogSteer = THREE.MathUtils.clamp(steer, -1, 1);
+  }
+
+  public setAutoGas(enabled: boolean): void {
+    this.autoGas = enabled;
+  }
+
+  public isAutoGas(): boolean {
+    return this.autoGas;
   }
 
   public pressHorn(): void {
@@ -502,9 +516,9 @@ export class MototaxiEngine {
     const job = this.activeJob;
     if (!job) return;
 
-    // Input reading
-    const accel = this.keys.has('KeyW') || this.keys.has('ArrowUp');
+    // Input reading (supports keyboard, touch buttons, Auto-Gas, and gyroscope analog tilt!)
     const brake = this.keys.has('KeyS') || this.keys.has('ArrowDown');
+    const accel = (this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.autoGas) && !brake;
     const steerLeft = this.keys.has('KeyA') || this.keys.has('ArrowLeft');
     const steerRight = this.keys.has('KeyD') || this.keys.has('ArrowRight');
     const wantWheelie = this.keys.has('Space');
@@ -580,8 +594,9 @@ export class MototaxiEngine {
     }
     this.speedMs = THREE.MathUtils.clamp(this.speedMs, 8, effectiveMaxMs);
 
-    // Steering / Leaning (reduced while doing a wheelie or on wet rain asphalt, improved by bike + Handling)
-    const rawSteer = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
+    // Steering / Leaning (digital keys override analog gyroscope if pressed)
+    const digitalSteer = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
+    const rawSteer = digitalSteer !== 0 ? digitalSteer : this.analogSteer;
     const wheelieSteerPenalty = this.wheelieActive ? 0.56 : 1.0;
     const handlingFactor = bike.handlingMult + this.upgrades.handling * 0.14;
     const maxLatSpeed = 10.6 * handlingFactor * cargoSteerFactor * wheelieSteerPenalty;

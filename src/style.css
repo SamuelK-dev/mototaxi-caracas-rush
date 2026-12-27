@@ -754,6 +754,33 @@ kbd {
   margin-bottom: 14px;
   font-size: 14px;
   color: var(--muted);
+  flex-wrap: wrap;
+}
+
+.dispatch-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mobile-only-btn {
+  display: none;
+}
+
+body.is-touch .mobile-only-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: rgba(0, 245, 212, 0.55);
+  color: var(--teal);
+}
+
+.btn-small.active-toggle,
+.t-btn.active-toggle {
+  background: rgba(0, 245, 212, 0.28) !important;
+  border-color: var(--teal) !important;
+  color: #fff !important;
+  box-shadow: 0 0 14px rgba(0, 245, 212, 0.45);
 }
 
 .jobs-grid {
@@ -1592,6 +1619,96 @@ body.is-touch #touch-controls {
   border-radius: 12px;
 }
 
+.t-tilt-btn {
+  width: 48px;
+  height: 40px;
+  font-size: 14px;
+}
+
+.t-brake-lg {
+  width: 96px;
+  height: 64px;
+  font-size: 20px;
+  border-color: rgba(255, 77, 109, 0.78);
+  background: rgba(127, 29, 29, 0.58);
+}
+
+.t-horn-lg {
+  width: 68px;
+  height: 52px;
+  font-size: 18px;
+  border-color: rgba(56, 189, 248, 0.78);
+  background: rgba(3, 105, 161, 0.52);
+}
+
+.t-autogas {
+  width: 58px;
+  height: 50px;
+  font-size: 16px;
+  border-color: rgba(74, 222, 128, 0.55);
+  background: rgba(15, 23, 42, 0.6);
+}
+
+/* Toggle between Button-Steer layout and Tilt-Steer layout */
+.tilt-only {
+  display: none !important;
+}
+
+body.tilt-mode .tilt-only {
+  display: flex !important;
+}
+
+body.tilt-mode .buttons-only {
+  display: none !important;
+}
+
+body.tilt-mode .t-gas {
+  width: 96px;
+  height: 68px;
+  font-size: 22px;
+}
+
+body.tilt-mode .t-turbo {
+  width: 78px;
+  height: 54px;
+  font-size: 18px;
+}
+
+/* Compact live tilt angle bar at bottom center */
+.tilt-meter {
+  position: fixed;
+  bottom: max(6px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 900;
+  color: rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+}
+
+.tilt-track {
+  position: relative;
+  width: 96px;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.tilt-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 10px var(--teal);
+}
+
 /* Rotate Phone Overlay */
 #rotate-overlay {
   position: fixed;
@@ -1649,6 +1766,10 @@ body.is-touch .hud-bottom {
   align-items: flex-end;
   gap: 10px;
   padding-bottom: 2px;
+}
+
+body.tilt-mode .hud-bottom {
+  padding-bottom: 22px;
 }
 
 body.is-touch .hud-gauge-block {
