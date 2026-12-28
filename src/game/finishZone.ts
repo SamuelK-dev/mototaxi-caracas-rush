@@ -77,9 +77,9 @@ export class FinishZone3D {
       opacity: 0.42,
       depthWrite: false,
     });
-    const pad = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 12.0), this.padMat);
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 12.0), this.padMat);
     pad.rotation.x = -Math.PI / 2;
-    pad.position.set(5.4, 0.05, 0);
+    pad.position.set(5.5, 0.05, 0);
     this.root.add(pad);
 
     // === ANIMATED WAVING CUSTOMER waiting by the delivery pad! ===

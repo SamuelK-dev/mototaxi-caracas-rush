@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { TimeOfDay, WeatherType } from './types';
 import { getBillboardTexture, getBuildingFacadeTexture } from './plates';
 
-export const ROAD_WIDTH = 19.6;        // 1 oncoming contravía lane + 4 wide normal lanes (3.4m) + shoulders
+export const ROAD_WIDTH = 17.0;          // 5 exact lanes of 3.4m (1 contravía + 4 normal), zero outer-wall exploit gap!
 export const LANE_WIDTH = 3.4;
-export const ONCOMING_LANE_X = -6.8;   // left-most lane: CONTRAVÍA!
+export const ONCOMING_LANE_X = -6.8;     // left-most lane: CONTRAVÍA snug against left wall (-8.5)
 export const CONTRAVIA_DIVIDER_X = -5.1; // double yellow line separating contravía from normal lanes
 export const LANE_CENTERS = [-3.4, 0.0, 3.4, 6.8];
-export const SHOULDER_CENTERS = [8.55];
-export const ROAD_MIN_X = -9.15;       // concrete barrier left edge
-export const ROAD_MAX_X = 9.15;        // concrete barrier right edge
+export const SHOULDER_CENTERS = [6.8];
+export const ROAD_MIN_X = -7.65;         // concrete barrier left edge (no gap behind oncoming cars!)
+export const ROAD_MAX_X = 7.65;          // concrete barrier right edge (no gap behind right-lane cars!)
 
 const CHUNK_LENGTH = 55;
 const NUM_CHUNKS = 9;
@@ -265,42 +265,42 @@ export class CaracasWorld {
       ctx.fillRect(x, y, 4, 8);
     }
 
-    // Slightly darker tire wear tracks in all 5 lanes (1 contravía + 4 normal)
+    // Slightly darker tire wear tracks in all 5 lanes (1 contravía + 4 normal, 102.4px each)
     ctx.fillStyle = 'rgba(18, 18, 24, 0.22)';
-    const laneXs = [78, 167, 256, 345, 434];
+    const laneXs = [51, 154, 256, 358, 461];
     for (const lx of laneXs) {
       ctx.fillRect(lx - 18, 0, 10, 512);
       ctx.fillRect(lx + 8, 0, 10, 512);
     }
 
-    // Subtle red-tinted asphalt warning strip & oncoming arrows in the CONTRAVÍA lane (x = -6.8 -> px 78)
-    ctx.fillStyle = 'rgba(220, 38, 38, 0.14)';
-    ctx.fillRect(36, 0, 82, 512);
-    ctx.fillStyle = 'rgba(255, 224, 102, 0.55)';
+    // Red-tinted asphalt warning strip & oncoming arrows in the CONTRAVÍA lane (px 6..98, center 51)
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.16)';
+    ctx.fillRect(6, 0, 92, 512);
+    ctx.fillStyle = 'rgba(255, 224, 102, 0.6)';
     for (let y = 70; y < 512; y += 256) {
       // Downward-pointing arrow indicating ONCOMING traffic (contravía!)
-      ctx.fillRect(74, y, 8, 38);
+      ctx.fillRect(47, y, 8, 38);
       ctx.beginPath();
-      ctx.moveTo(60, y + 36);
-      ctx.lineTo(96, y + 36);
-      ctx.lineTo(78, y + 62);
+      ctx.moveTo(33, y + 36);
+      ctx.lineTo(69, y + 36);
+      ctx.lineTo(51, y + 62);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Left & right outer shoulder white lines
+    // Left & right outer edge white lines right beside the concrete barriers
     ctx.fillStyle = '#ececec';
-    ctx.fillRect(32, 0, 5, 512);
-    ctx.fillRect(475, 0, 5, 512);
+    ctx.fillRect(4, 0, 5, 512);
+    ctx.fillRect(503, 0, 5, 512);
 
-    // DOUBLE SOLID YELLOW LINE separating the Contravía lane from the 4 normal lanes! (x = -5.1 -> px 123)
+    // DOUBLE SOLID YELLOW LINE separating Contravía from the 4 normal lanes! (x = -5.1 -> px 102)
     ctx.fillStyle = '#f5c242';
-    ctx.fillRect(118, 0, 4, 512);
-    ctx.fillRect(126, 0, 4, 512);
+    ctx.fillRect(98, 0, 4, 512);
+    ctx.fillRect(105, 0, 4, 512);
 
     // Dashed lane dividers between the 4 normal lanes (512 / 64 = 8 exact tiles for seamless chunk joins)
     ctx.fillStyle = '#e8e8e8';
-    const dividers = [212, 300, 389];
+    const dividers = [205, 307, 410];
     for (const dx of dividers) {
       for (let y = 0; y < 512; y += 64) {
         ctx.fillRect(dx - 2, y + 10, 5, 34);

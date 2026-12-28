@@ -47,6 +47,7 @@ export interface RoadHazard {
   resolved: boolean; // hit, jumped over, or dodged
   sirenRed?: THREE.Mesh;
   sirenBlue?: THREE.Mesh;
+  officerArms?: THREE.Mesh[];
 }
 
 export interface TrafficStepEvents {
@@ -207,16 +208,17 @@ export class TrafficManager {
       this.spawnTrafficWave(difficulty);
     }
 
-    // Spawn ONCOMING traffic in the left contravía lane!
-    const oncomingInterval = Math.max(85, 130 - difficulty * 14);
+    // Spawn ONCOMING traffic in the left contravía lane (snug against left wall — zero gap!)
+    const oncomingInterval = Math.max(58, 92 - difficulty * 10);
     if (this.oncomingDistAccum >= oncomingInterval) {
       this.oncomingDistAccum = 0;
-      const z = -295 - Math.random() * 30;
-      const tooClose = this.vehicles.some((v) => v.oncoming && Math.abs(v.z - z) < 55);
+      const z = -285 - Math.random() * 25;
+      const tooClose = this.vehicles.some((v) => v.oncoming && Math.abs(v.z - z) < 48);
       if (!tooClose) {
         const kinds: TrafficKind[] = ['sedan', 'suv', 'pickup', 'taxi'];
         const kind = kinds[Math.floor(Math.random() * kinds.length)];
-        this.spawnVehicleAtX(ONCOMING_LANE_X + (Math.random() - 0.5) * 0.4, z, kind, true);
+        // Positioned slightly toward the outer wall so there's ZERO room to slip around on the left!
+        this.spawnVehicleAtX(ONCOMING_LANE_X - 0.15 + (Math.random() - 0.5) * 0.25, z, kind, true);
       }
     }
 
@@ -325,11 +327,16 @@ export class TrafficManager {
       h.z += playerSpeedMs * dt;
       h.mesh.position.z = h.z;
 
-      // Animate alcabala flashing siren lights
+      // Animate alcabala flashing siren lights & police officers waving halt!
       if (h.kind === 'alcabala' && h.sirenRed && h.sirenBlue) {
         const phase = Math.floor(this.clock * 8) % 2 === 0;
         (h.sirenRed.material as THREE.MeshBasicMaterial).color.setHex(phase ? 0xff2222 : 0x440808);
         (h.sirenBlue.material as THREE.MeshBasicMaterial).color.setHex(phase ? 0x081544 : 0x2288ff);
+        if (h.officerArms) {
+          h.officerArms.forEach((arm, idx) => {
+            arm.rotation.z = (idx === 0 ? -2.45 : 2.35) + Math.sin(this.clock * 9 + idx * 1.4) * 0.32;
+          });
+        }
       }
 
       const xDist = Math.abs(h.x - playerX);
@@ -910,29 +917,122 @@ export class TrafficManager {
     });
   }
 
+  private buildPoliceOfficer(withBaton: boolean): { group: THREE.Group; waveArm: THREE.Mesh } {
+    const g = new THREE.Group();
+    const uniformMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8, flatShading: true });
+    const vestMat = new THREE.MeshStandardMaterial({ color: 0xbef264, roughness: 0.5, flatShading: true }); // Reflective traffic police vest!
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd99b72, roughness: 0.7 });
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.6 });
+    const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+    // Contact shadow under officer
+    const sh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.95, 0.95),
+      new THREE.MeshBasicMaterial({ map: getContactShadowTexture(), transparent: true, depthWrite: false })
+    );
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.y = 0.03;
+    g.add(sh);
+
+    // Legs / boots
+    for (const sx of [-0.13, 0.13]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.82, 0.2), uniformMat);
+      leg.position.set(sx, 0.41, 0);
+      g.add(leg);
+    }
+
+    // Torso + bright reflective police traffic vest
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.68, 0.28), uniformMat);
+    torso.position.y = 1.15;
+    g.add(torso);
+
+    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.31), vestMat);
+    vest.position.y = 1.15;
+    g.add(vest);
+
+    // Head + Police peaked cap with gold badge
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), skinMat);
+    head.position.y = 1.68;
+    g.add(head);
+
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.19, 0.16, 8), capMat);
+    cap.position.y = 1.84;
+    g.add(cap);
+
+    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.2), uniformMat);
+    brim.position.set(0, 1.77, 0.16);
+    g.add(brim);
+
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.04), goldMat);
+    badge.position.set(0, 1.84, 0.2);
+    g.add(badge);
+
+    // Idle arm
+    const idleArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.54, 0.14), uniformMat);
+    idleArm.position.set(withBaton ? -0.34 : 0.34, 1.14, 0);
+    idleArm.rotation.z = withBaton ? 0.16 : -0.16;
+    g.add(idleArm);
+
+    // Raised waving halt arm (pivoted at shoulder!)
+    const armGeo = new THREE.BoxGeometry(0.14, 0.56, 0.14);
+    armGeo.translate(0, 0.24, 0);
+    const waveArm = new THREE.Mesh(armGeo, uniformMat);
+    waveArm.position.set(withBaton ? 0.34 : -0.34, 1.4, 0);
+
+    if (withBaton) {
+      // Glowing orange traffic wand / baton in hand!
+      const baton = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.035, 0.035, 0.42, 6),
+        new THREE.MeshBasicMaterial({ color: 0xff5a1f })
+      );
+      baton.position.set(0, 0.62, 0);
+      waveArm.add(baton);
+    } else {
+      // White traffic glove / palm signaling STOP
+      const hand = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.14, 0.08),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+      );
+      hand.position.set(0, 0.52, 0);
+      waveArm.add(hand);
+    }
+
+    g.add(waveArm);
+    return { group: g, waveArm };
+  }
+
   private spawnAlcabala(z: number): void {
-    // Blocks 1.5 normal lanes (never fully blocks the whole wide highway + leaves contravía as risky escape!)
-    const placements = [-2.2, 1.8, 5.6];
+    // Blocks ~1.5 normal lanes inside the 17m highway
+    const placements = [-1.8, 1.6, 4.9];
     const x = placements[Math.floor(Math.random() * placements.length)];
     const side = x < 0 ? -1 : 1;
 
     const group = new THREE.Group();
 
+    // Contact shadow under patrol SUV
+    const sh = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 5.4),
+      new THREE.MeshBasicMaterial({ map: getContactShadowTexture(), transparent: true, depthWrite: false })
+    );
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.y = 0.025;
+    group.add(sh);
+
     // Patrol SUV angled across the checkpoint
     const patrolBody = new THREE.Mesh(
-      new THREE.BoxGeometry(2.1, 1.15, 4.4),
-      new THREE.MeshLambertMaterial({ color: 0x1a2639, flatShading: true })
+      new THREE.BoxGeometry(2.15, 1.15, 4.45),
+      new THREE.MeshStandardMaterial({ color: 0x1a2639, roughness: 0.38, metalness: 0.3, flatShading: true })
     );
     patrolBody.position.set(0, 0.78, 0);
-    patrolBody.rotation.y = side * 0.35;
+    patrolBody.rotation.y = side * 0.32;
     group.add(patrolBody);
 
     const patrolCab = new THREE.Mesh(
-      new THREE.BoxGeometry(1.85, 0.65, 2.3),
-      new THREE.MeshLambertMaterial({ color: 0xf1f5f9, flatShading: true })
+      new THREE.BoxGeometry(1.88, 0.65, 2.3),
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, flatShading: true })
     );
     patrolCab.position.set(0, 1.55, 0);
-    patrolCab.rotation.y = side * 0.35;
+    patrolCab.rotation.y = side * 0.32;
     group.add(patrolCab);
 
     // Flashing red & blue siren bar
@@ -950,11 +1050,20 @@ export class TrafficManager {
     sirenBlue.position.set(0.35, 2.0, 0);
     group.add(sirenBlue);
 
-    // Row of orange traffic cones around the checkpoint
-    const coneMat = new THREE.MeshLambertMaterial({ color: 0xff5a1f, flatShading: true });
+    // === TWO 3D POLICE OFFICERS standing right in front of the patrol car! ===
+    const officerLeft = this.buildPoliceOfficer(true);
+    officerLeft.group.position.set(-1.25, 0, 2.65);
+    group.add(officerLeft.group);
+
+    const officerRight = this.buildPoliceOfficer(false);
+    officerRight.group.position.set(1.25, 0, 2.55);
+    group.add(officerRight.group);
+
+    // Row of orange traffic cones in front of the officers
+    const coneMat = new THREE.MeshStandardMaterial({ color: 0xff5a1f, roughness: 0.6, flatShading: true });
     for (let c = -2; c <= 2; c++) {
       const cone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.85, 5), coneMat);
-      cone.position.set(c * 0.95, 0.42, 3.2);
+      cone.position.set(c * 0.95, 0.42, 3.65);
       group.add(cone);
     }
 
@@ -968,10 +1077,11 @@ export class TrafficManager {
       x,
       z,
       width: 4.3,
-      length: 5.2,
+      length: 5.8,
       resolved: false,
       sirenRed,
       sirenBlue,
+      officerArms: [officerLeft.waveArm, officerRight.waveArm],
     });
   }
 }
