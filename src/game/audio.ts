@@ -471,6 +471,38 @@ export class SoundEngine {
     });
   }
 
+  /** Tire screech / wet slide sound when hitting a gasoil oil slick! */
+  public playSkid(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const dur = 0.55;
+    const bufSize = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      const env = Math.sin((i / bufSize) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1650, now);
+    bp.frequency.exponentialRampToValueAtTime(920, now + dur);
+    bp.Q.value = 5.5;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now);
+  }
+
   /** Crash / Pothole thud */
   public playCrash(heavy: boolean): void {
     if (!this.ctx || !this.masterGain || this.muted) return;

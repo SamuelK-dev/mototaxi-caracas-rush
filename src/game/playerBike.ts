@@ -718,14 +718,17 @@ export class PlayerBikeRig {
     integrity: number,
     stress: number,
     hype: number,
-    clockSec: number
+    clockSec: number,
+    skidAmount = 0
   ): void {
     this.root.position.set(playerX, 0, 0);
 
-    // Smooth motorcycle banking/leaning into turns!
-    const targetRoll = -steerRatio * 0.34;
+    // Smooth motorcycle banking/leaning + dramatic rear-wheel fishtail when skidding on gasoil!
+    const fishtailYaw = skidAmount > 0 ? Math.sin(clockSec * 22) * 0.32 * skidAmount : 0;
+    const fishtailRoll = skidAmount > 0 ? Math.cos(clockSec * 22) * 0.18 * skidAmount : 0;
+    const targetRoll = -steerRatio * 0.34 + fishtailRoll;
     this.tiltPivot.rotation.z += (targetRoll - this.tiltPivot.rotation.z) * Math.min(1, dt * 12);
-    this.tiltPivot.rotation.y += (-steerRatio * 0.08 - this.tiltPivot.rotation.y) * Math.min(1, dt * 10);
+    this.tiltPivot.rotation.y += (-steerRatio * 0.08 + fishtailYaw - this.tiltPivot.rotation.y) * Math.min(1, dt * 12);
 
     // Wheelie pitches the whole bike, rider & passenger around the rear axle!
     const targetPitch = wheelieAmount * 0.48;

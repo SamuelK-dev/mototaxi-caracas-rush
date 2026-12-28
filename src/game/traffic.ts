@@ -39,7 +39,7 @@ export interface TrafficVehicle {
 
 export interface RoadHazard {
   id: number;
-  kind: 'pothole' | 'alcabala';
+  kind: 'pothole' | 'alcabala' | 'oil';
   mesh: THREE.Group;
   x: number;
   z: number;
@@ -56,6 +56,7 @@ export interface TrafficStepEvents {
   crashes: { source: 'vehicle' | 'alcabala'; x: number }[];
   potholeHits: number;
   potholeWheelies: number;
+  oilHits: number;
   alcabalasDodged: number;
 }
 
@@ -67,7 +68,9 @@ export class TrafficManager {
   private spawnDistAccum = 0;
   private oncomingDistAccum = 0;
   private hazardDistAccum = 0;
+  private oilDistAccum = 0;
   private alcabalaDistAccum = 0;
+  private oilTexture: THREE.CanvasTexture | null = null;
   private clock = 0;
 
   constructor(scene: THREE.Scene) {
@@ -82,6 +85,7 @@ export class TrafficManager {
     this.spawnDistAccum = 0;
     this.oncomingDistAccum = 0;
     this.hazardDistAccum = 0;
+    this.oilDistAccum = 0;
     this.alcabalaDistAccum = 0;
   }
 
@@ -193,6 +197,7 @@ export class TrafficManager {
       crashes: [],
       potholeHits: 0,
       potholeWheelies: 0,
+      oilHits: 0,
       alcabalasDodged: 0,
     };
 
@@ -200,6 +205,7 @@ export class TrafficManager {
     this.spawnDistAccum += distDelta;
     this.oncomingDistAccum += distDelta;
     this.hazardDistAccum += distDelta;
+    this.oilDistAccum += distDelta;
     this.alcabalaDistAccum += distDelta;
 
     // Lighter, more readable traffic cadence so high-speed bikes (200-300 km/h) feel great!
@@ -228,6 +234,13 @@ export class TrafficManager {
     if (this.hazardDistAccum >= potholeInterval) {
       this.hazardDistAccum = 0;
       this.spawnPothole(-265 - Math.random() * 40);
+    }
+
+    // Spawn iridescent Venezuelan gasoil / diesel slicks on the asphalt!
+    const oilInterval = Math.max(92, 145 - difficulty * 14);
+    if (this.oilDistAccum >= oilInterval) {
+      this.oilDistAccum = 0;
+      this.spawnOilSlick(-275 - Math.random() * 35);
     }
 
     // Spawn periodic Alcabala Express checkpoint!
@@ -351,6 +364,8 @@ export class TrafficManager {
           } else {
             events.potholeHits++;
           }
+        } else if (h.kind === 'oil') {
+          events.oilHits++;
         } else if (h.kind === 'alcabala') {
           events.crashes.push({ source: 'alcabala', x: h.x });
         }
@@ -941,6 +956,77 @@ export class TrafficManager {
       z,
       width: 1.9,
       length: 1.9,
+      resolved: false,
+    });
+  }
+
+  private getOilSlickTexture(): THREE.CanvasTexture {
+    if (this.oilTexture) return this.oilTexture;
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, 256, 256);
+
+    // Organic irregular iridescent rainbow gasoil / diesel spill!
+    const drawBlob = (cx: number, cy: number, rx: number, ry: number) => {
+      const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, Math.max(rx, ry));
+      grad.addColorStop(0.0, 'rgba(18, 16, 28, 0.94)');
+      grad.addColorStop(0.32, 'rgba(124, 58, 237, 0.84)');  // iridescent purple
+      grad.addColorStop(0.55, 'rgba(6, 182, 212, 0.78)');   // diesel cyan sheen
+      grad.addColorStop(0.76, 'rgba(132, 204, 22, 0.65)');  // oily lime rainbow rim
+      grad.addColorStop(0.92, 'rgba(20, 20, 30, 0.45)');
+      grad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ry / rx);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    drawBlob(128, 128, 92, 118);
+    drawBlob(92, 95, 58, 72);
+    drawBlob(164, 158, 54, 66);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.oilTexture = tex;
+    return tex;
+  }
+
+  private spawnOilSlick(z: number): void {
+    // Spawns on any normal lane (or occasionally contravía!)
+    const spots = [...LANE_CENTERS, ONCOMING_LANE_X];
+    const x = spots[Math.floor(Math.random() * spots.length)] + (Math.random() - 0.5) * 0.4;
+
+    const group = new THREE.Group();
+    const mat = new THREE.MeshPhysicalMaterial({
+      map: this.getOilSlickTexture(),
+      transparent: true,
+      roughness: 0.08,
+      metalness: 0.45,
+      clearcoat: 1.0,
+      depthWrite: false,
+    });
+    const slick = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 5.4), mat);
+    slick.rotation.x = -Math.PI / 2;
+    slick.position.y = 0.045;
+    group.add(slick);
+
+    group.position.set(x, 0, z);
+    this.scene.add(group);
+
+    this.hazards.push({
+      id: this.nextId++,
+      kind: 'oil',
+      mesh: group,
+      x,
+      z,
+      width: 2.35,
+      length: 4.5,
       resolved: false,
     });
   }

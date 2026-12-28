@@ -22,26 +22,26 @@ export interface CosmeticItem<T extends string> {
 
 export const PAINT_CATALOG: CosmeticItem<PaintId>[] = [
   { id: 'factory', name: 'Original', price: 0, swatch: 'linear-gradient(135deg,#94a3b8,#475569)' },
-  { id: 'rojo', name: 'Rojo Diablo', price: 35, swatch: '#dc2626', primaryHex: 0xdc2626, accentHex: 0xfef08a },
-  { id: 'azul', name: 'Azul Caribe', price: 40, swatch: '#0284c7', primaryHex: 0x0284c7, accentHex: 0x38bdf8 },
-  { id: 'amarillo', name: 'Amarillo Taxi', price: 45, swatch: '#eab308', primaryHex: 0xeab308, accentHex: 0x18181b },
-  { id: 'negro', name: 'Negro Sigilo', price: 65, swatch: '#18181b', primaryHex: 0x18181b, accentHex: 0xef4444 },
-  { id: 'tricolor', name: 'Dorado VIP', price: 95, swatch: 'linear-gradient(135deg,#facc15,#1d4ed8,#dc2626)', primaryHex: 0xf59e0b, accentHex: 0x2563eb },
+  { id: 'rojo', name: 'Rojo Diablo', price: 85, swatch: '#dc2626', primaryHex: 0xdc2626, accentHex: 0xfef08a },
+  { id: 'azul', name: 'Azul Caribe', price: 95, swatch: '#0284c7', primaryHex: 0x0284c7, accentHex: 0x38bdf8 },
+  { id: 'amarillo', name: 'Amarillo Taxi', price: 110, swatch: '#eab308', primaryHex: 0xeab308, accentHex: 0x18181b },
+  { id: 'negro', name: 'Negro Sigilo', price: 165, swatch: '#18181b', primaryHex: 0x18181b, accentHex: 0xef4444 },
+  { id: 'tricolor', name: 'Dorado VIP', price: 260, swatch: 'linear-gradient(135deg,#facc15,#1d4ed8,#dc2626)', primaryHex: 0xf59e0b, accentHex: 0x2563eb },
 ];
 
 export const NEON_CATALOG: CosmeticItem<NeonId>[] = [
   { id: 'none', name: 'Sin Neón', price: 0, swatch: '#1e293b' },
-  { id: 'cyan', name: 'Neón Cian', price: 55, swatch: '#00f5d4', neonHex: 0x00f5d4 },
-  { id: 'magenta', name: 'Neón Rosa', price: 65, swatch: '#f43f5e', neonHex: 0xf43f5e },
-  { id: 'gold', name: 'Neón Oro', price: 75, swatch: '#facc15', neonHex: 0xfacc15 },
-  { id: 'lime', name: 'Neón Tóxico', price: 75, swatch: '#84cc16', neonHex: 0x84cc16 },
+  { id: 'cyan', name: 'Neón Cian', price: 140, swatch: '#00f5d4', neonHex: 0x00f5d4 },
+  { id: 'magenta', name: 'Neón Rosa', price: 165, swatch: '#f43f5e', neonHex: 0xf43f5e },
+  { id: 'gold', name: 'Neón Oro', price: 195, swatch: '#facc15', neonHex: 0xfacc15 },
+  { id: 'lime', name: 'Neón Tóxico', price: 195, swatch: '#84cc16', neonHex: 0x84cc16 },
 ];
 
 export const GEAR_CATALOG: CosmeticItem<GearId>[] = [
   { id: 'clasico', name: 'Chaleco Clásico', price: 0, swatch: '#ffe033', helmetHex: 0x0f172a, vestHex: 0xffe033 },
-  { id: 'racing', name: 'Casco Rojo Pro', price: 40, swatch: '#ef4444', helmetHex: 0xdc2626, vestHex: 0xf8fafc },
-  { id: 'delivery', name: 'Estilo Yummy', price: 50, swatch: '#10b981', helmetHex: 0xf8fafc, vestHex: 0x10b981 },
-  { id: 'cyber', name: 'Cyber Caracas', price: 85, swatch: '#a855f7', helmetHex: 0x7c3aed, vestHex: 0x00f5d4 },
+  { id: 'racing', name: 'Casco Rojo Pro', price: 95, swatch: '#ef4444', helmetHex: 0xdc2626, vestHex: 0xf8fafc },
+  { id: 'delivery', name: 'Estilo Yummy', price: 120, swatch: '#10b981', helmetHex: 0xf8fafc, vestHex: 0x10b981 },
+  { id: 'cyber', name: 'Cyber Caracas', price: 220, swatch: '#a855f7', helmetHex: 0x7c3aed, vestHex: 0x00f5d4 },
 ];
 
 export interface CosmeticsState {
@@ -67,6 +67,7 @@ export interface CarreritaJob {
   timeOfDay: TimeOfDay;
   weather: WeatherType;
   isVip?: boolean;
+  isEndless?: boolean;
   // Modifiers
   steeringWeight: number;      // 1.0 normal, < 1 heavier
   nearMissBonusMult: number;   // multiplier on near-miss tip
@@ -138,7 +139,7 @@ export const BIKES: BikeDef[] = [
     cc: 150,
     tag: 'CLÁSICA MOTOTAXI',
     description: 'Sincrónica guerrera: mejor empuje, parrilla más firme y respeto de la línea.',
-    price: 75,
+    price: 220,
     baseTopSpeedKmh: 78,
     speedPerEngineLvl: 4.5,
     maxSpeedCapKmh: 100,
@@ -152,7 +153,7 @@ export const BIKES: BikeDef[] = [
     accentHex: '#38bdf8',
     style: 'commuter',
     enginePitchFactor: 1.0,
-    upgradeCostMult: 1.12,
+    upgradeCostMult: 1.25,
     tierIndex: 1,
   },
   {
@@ -161,7 +162,7 @@ export const BIKES: BikeDef[] = [
     cc: 200,
     tag: 'REINA DE PIRUETAS',
     description: 'La 200cc más ágil de Caracas: culebreo rápido y salida explosiva hasta 100 km/h.',
-    price: 185,
+    price: 580,
     baseTopSpeedKmh: 84,
     speedPerEngineLvl: 4,
     maxSpeedCapKmh: 100,
@@ -175,7 +176,7 @@ export const BIKES: BikeDef[] = [
     accentHex: '#ff595e',
     style: 'sport',
     enginePitchFactor: 1.1,
-    upgradeCostMult: 1.3,
+    upgradeCostMult: 1.55,
     tierIndex: 2,
   },
   {
@@ -184,7 +185,7 @@ export const BIKES: BikeDef[] = [
     cc: 650,
     tag: '650CC DOBLE PROPÓSITO',
     description: 'Salto a alta cilindrada: rompe la barrera de los 100 km/h y domina lluvia y carga.',
-    price: 390,
+    price: 1350,
     baseTopSpeedKmh: 124,
     speedPerEngineLvl: 10,
     maxSpeedCapKmh: 185,
@@ -198,7 +199,7 @@ export const BIKES: BikeDef[] = [
     accentHex: '#94d82d',
     style: 'enduro',
     enginePitchFactor: 0.76,
-    upgradeCostMult: 1.5,
+    upgradeCostMult: 1.95,
     tierIndex: 3,
   },
   {
@@ -207,7 +208,7 @@ export const BIKES: BikeDef[] = [
     cc: 1000,
     tag: 'MISIL 1000CC',
     description: 'Superbike pura de pista. Velocidad brutal, culebreo quirúrgico y llamarada de nitro.',
-    price: 760,
+    price: 2900,
     baseTopSpeedKmh: 165,
     speedPerEngineLvl: 15,
     maxSpeedCapKmh: 255,
@@ -221,7 +222,7 @@ export const BIKES: BikeDef[] = [
     accentHex: '#00f5d4',
     style: 'superbike',
     enginePitchFactor: 1.3,
-    upgradeCostMult: 1.8,
+    upgradeCostMult: 2.45,
     tierIndex: 4,
   },
 ];
@@ -254,6 +255,7 @@ export interface SaveData {
   bank: number;
   completedJobs: number;
   bestCombo: number;
+  bestEndlessMeters: number;
   reputation: number; // 3.0 .. 5.0 stars in Moto-App!
   selectedBikeId: BikeId;
   ownedBikes: BikeId[];
@@ -277,15 +279,15 @@ export const UPGRADE_DEFS: UpgradeDef[] = [
     icon: '⚙️',
     shortDesc: 'Mejora la salida y velocidad punta (hasta 100 km/h en motos ≤200cc).',
     effectText: (bike, lvl) => `Vel. punta: ${getEffectiveTopSpeedKmh(bike, { ...emptyUpgrades(), engine: lvl })} km/h`,
-    baseCosts: [20, 48, 95, 165],
+    baseCosts: [50, 125, 260, 480],
   },
   {
     key: 'handling',
     name: 'Cauchos y Frenos',
     icon: '🛞',
-    shortDesc: 'Culebreo más preciso, frenada en seco y agarre en lluvia.',
+    shortDesc: 'Culebreo más preciso, frenada en seco, lluvia y control sobre gasoil.',
     effectText: (bike, lvl) => `Manejo: ${Math.round((bike.handlingMult + lvl * 0.14) * 100)}%`,
-    baseCosts: [18, 42, 85, 150],
+    baseCosts: [45, 110, 230, 420],
   },
   {
     key: 'exhaust',
@@ -293,7 +295,7 @@ export const UPGRADE_DEFS: UpgradeDef[] = [
     icon: '📢',
     shortDesc: 'Más conductores te oyen y obedecen tu corneta en la autopista.',
     effectText: (_bike, lvl) => `Respeto corneta: ${Math.round(52 + lvl * 9)}%`,
-    baseCosts: [20, 45, 90, 155],
+    baseCosts: [45, 115, 240, 440],
   },
   {
     key: 'turbo',
@@ -301,7 +303,7 @@ export const UPGRADE_DEFS: UpgradeDef[] = [
     icon: '🔥',
     shortDesc: 'Aceleración explosiva y recarga más rápida al chupar espejo.',
     effectText: (bike, lvl) => `Empuje nitro: ${Math.round((bike.turboMult + lvl * 0.18) * 100)}%`,
-    baseCosts: [24, 55, 110, 185],
+    baseCosts: [55, 135, 280, 520],
   },
   {
     key: 'rack',
@@ -309,7 +311,7 @@ export const UPGRADE_DEFS: UpgradeDef[] = [
     icon: '📦',
     shortDesc: 'Aguanta mejor bombonas pesadas y tortas delicadas.',
     effectText: (bike, lvl) => `Estabilidad carga: +${Math.round((bike.cargoStabilityBonus + lvl * 0.16) * 100)}%`,
-    baseCosts: [16, 38, 78, 135],
+    baseCosts: [40, 100, 210, 390],
   },
 ];
 
@@ -347,6 +349,7 @@ export function defaultSave(): SaveData {
     bank: 0,
     completedJobs: 0,
     bestCombo: 1,
+    bestEndlessMeters: 0,
     reputation: 3.8,
     selectedBikeId: 'milan150',
     ownedBikes: ['milan150'],
@@ -410,6 +413,7 @@ export function loadSave(): SaveData {
       bank: typeof parsed.bank === 'number' ? parsed.bank : 0,
       completedJobs: typeof parsed.completedJobs === 'number' ? parsed.completedJobs : 0,
       bestCombo: typeof parsed.bestCombo === 'number' ? parsed.bestCombo : 1,
+      bestEndlessMeters: typeof parsed.bestEndlessMeters === 'number' ? parsed.bestEndlessMeters : 0,
       reputation:
         typeof parsed.reputation === 'number'
           ? Math.max(3.0, Math.min(5.0, parsed.reputation))
@@ -448,6 +452,7 @@ export interface RunSummary {
   piqueBonus: number;
   totalEarned: number;
   reputationDelta: number;
+  distanceMeters: number;
   nearMisses: number;
   wheelieDodges: number;
   alcabalasDodged: number;

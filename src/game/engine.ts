@@ -38,15 +38,19 @@ export interface PiqueHudState {
 
 export interface HudSnapshot {
   speedKmh: number;
+  distanceCovered: number;
   remainingMeters: number;
   progressRatio: number;
   timeRemaining: number;
+  isEndless: boolean;
+  endlessLevel: number;
   turboRatio: number;
   hornReadyRatio: number;
   combo: number;
   earnedSoFar: number;
   isWheelie: boolean;
   isTurbo: boolean;
+  isSkidding: boolean;
   inContravia: boolean;
   lives: number;
   maxLives: number;
@@ -130,9 +134,16 @@ export class MototaxiEngine {
   private passengerHype = 35;   // 0..100 for chamo adrenaline
   private invulnTimer = 0;
   private shakeIntensity = 0;
+  private skidTimer = 0;
+  private skidDir = 1;
   private clockSec = 0;
   private lastChatLine = '¡Listo pa’ rodar!';
   private wheelieTickAccum = 0;
+
+  // Endless mode milestone tracking
+  private endlessMilestoneEarned = 0;
+  private nextEndlessMilestone = 500;
+  private nextEndlessEventMeters = 650;
 
   // Dynamic Surprise Events (Pique Street Race & Tranca Jam!)
   private trancaTriggered = false;
@@ -144,7 +155,7 @@ export class MototaxiEngine {
   private piqueRivalSpeedMs = 20;
   private piqueRemainingMeters = 0;
   private piqueBonusEarned = 0;
-  private readonly piqueReward = 35;
+  private readonly piqueReward = 18;
   private wasBrakingAtFinish = false;
 
   // Animation loop
@@ -334,8 +345,12 @@ export class MototaxiEngine {
     this.camera.rotation.set(0, 0, 0);
 
     this.setBikeLoadout(bike, upgrades, cosmetics);
-    this.playerBike.setCargo(job.cargo);
-    this.finishZone.configure(job.destination);
+    this.playerBike.setCargo(job.isEndless ? null : job.cargo);
+    if (job.isEndless) {
+      this.finishZone.hide();
+    } else {
+      this.finishZone.configure(job.destination);
+    }
     this.applyCameraVisibility();
 
     this.activeJob = job;
@@ -370,7 +385,11 @@ export class MototaxiEngine {
     this.passengerHype = 35;
     this.invulnTimer = 0.8;
     this.shakeIntensity = 0;
+    this.skidTimer = 0;
     this.wheelieTickAccum = 0;
+    this.endlessMilestoneEarned = 0;
+    this.nextEndlessMilestone = 500;
+    this.nextEndlessEventMeters = 650;
     this.trancaTriggered = false;
     this.piqueTriggered = false;
     this.piqueBonusEarned = 0;
@@ -387,11 +406,12 @@ export class MototaxiEngine {
     this.traffic.clear();
     this.traffic.seedInitialTraffic();
 
-    const startLine =
-      job.weather === 'rain' && Math.random() < 0.6
+    const startLine = job.isEndless
+      ? '¡Modo Infinito! Aguanta todo lo que puedas en la Fajardo.'
+      : job.weather === 'rain' && Math.random() < 0.6
         ? pickRandom(RAIN_QUOTES)
         : pickRandom(PASSENGER_QUOTES[job.cargo].start);
-    this.sayChatter(job.cargoLabel.toUpperCase(), startLine);
+    this.sayChatter(job.isEndless ? '♾️ MODO INFINITO' : job.cargoLabel.toUpperCase(), startLine);
   }
 
   public setPaused(paused: boolean): void {
@@ -571,7 +591,7 @@ export class MototaxiEngine {
       this.wheelieTickAccum += dt;
       if (this.wheelieTickAccum >= 1.1) {
         this.wheelieTickAccum = 0;
-        const tip = 0.65 * this.combo * job.nearMissBonusMult;
+        const tip = 0.28 * this.combo * job.nearMissBonusMult;
         this.stuntTips += tip;
         this.callbacks.onEventPopup(`🔥 ¡CABALLITO! +$${tip.toFixed(2)}`, '#fbbf24');
       }
@@ -604,16 +624,24 @@ export class MototaxiEngine {
     }
     this.speedMs = THREE.MathUtils.clamp(this.speedMs, 8, effectiveMaxMs);
 
-    // Steering / Leaning (digital keys override analog gyroscope if pressed)
+    // Steering / Leaning (digital keys override analog gyroscope; gasoil skid reduces grip & fishtails!)
+    const isSkidding = this.skidTimer > 0;
     const digitalSteer = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
     const rawSteer = digitalSteer !== 0 ? digitalSteer : this.analogSteer;
     const wheelieSteerPenalty = this.wheelieActive ? 0.56 : 1.0;
+    const skidGripFactor = isSkidding ? 0.28 : 1.0;
     const handlingFactor = bike.handlingMult + this.upgrades.handling * 0.14;
     const maxLatSpeed = 10.6 * handlingFactor * cargoSteerFactor * wheelieSteerPenalty;
-    const steerAccel = 45 * handlingFactor * cargoSteerFactor * rainGripPenalty;
+    const steerAccel = 45 * handlingFactor * cargoSteerFactor * rainGripPenalty * skidGripFactor;
 
     const targetLatVel = rawSteer * maxLatSpeed;
     this.lateralVel += (targetLatVel - this.lateralVel) * Math.min(1, dt * (steerAccel / 4.2));
+    if (isSkidding) {
+      // Uncontrollable lateral oil drift + oscillation forcing counter-steering!
+      const slipPush = (this.skidDir * 2.6 + Math.sin(this.clockSec * 15) * 3.4) * Math.min(1, this.skidTimer);
+      this.lateralVel += slipPush * dt * 4.2;
+      this.lateralVel = THREE.MathUtils.clamp(this.lateralVel, -maxLatSpeed * 1.15, maxLatSpeed * 1.15);
+    }
     this.playerX += this.lateralVel * dt;
 
     // Concrete barrier scrape clamping (scraping the defense wall slows you down & throws sparks!)
@@ -643,6 +671,7 @@ export class MototaxiEngine {
     // Timers
     if (this.hornCooldown > 0) this.hornCooldown = Math.max(0, this.hornCooldown - dt);
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    if (this.skidTimer > 0) this.skidTimer = Math.max(0, this.skidTimer - dt);
     if (this.shakeIntensity > 0) this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 2.4);
 
     if (this.comboTimer > 0) {
@@ -655,29 +684,65 @@ export class MototaxiEngine {
     // Advance world, 3D finish gate & surprise highway events!
     const distDelta = this.speedMs * dt;
     this.distanceCovered += distDelta;
-    this.timeRemaining -= dt;
+    if (!job.isEndless) {
+      this.timeRemaining -= dt;
+    }
     this.wasBrakingAtFinish = brake;
     this.world.update(distDelta, dt);
 
-    const remainingNow = Math.max(0, job.distanceMeters - this.distanceCovered);
-    this.finishZone.update(remainingNow, dt);
-
-    // Surprise Event 1: Sudden Caracas Tranca Jam around ~30% progress
-    if (!this.trancaTriggered && this.distanceCovered > job.distanceMeters * 0.28 && remainingNow > 320) {
-      this.trancaTriggered = true;
-      if (Math.random() < 0.72) {
-        this.traffic.spawnTrancaJam();
-        this.audio.playRadioChirp();
-        this.sayChatter('📻 LÍNEA MOTOTAXI', '¡Mosca muchachos, se armó una tranca adelante!');
-        this.callbacks.onEventPopup('🚗 ¡TRANCA ADELANTE! USA CORNETA O CONTRAVÍA', '#fb923c');
-      }
+    const remainingNow = job.isEndless ? 9999 : Math.max(0, job.distanceMeters - this.distanceCovered);
+    if (!job.isEndless) {
+      this.finishZone.update(remainingNow, dt);
     }
 
-    // Surprise Event 2: Street Race PIQUE Duel around ~48% progress!
-    if (!this.piqueTriggered && this.distanceCovered > job.distanceMeters * 0.45 && remainingNow > 380) {
-      this.piqueTriggered = true;
-      if (Math.random() < 0.78) {
-        this.startPiqueDuel(topSpeedMs);
+    const endlessLevel = Math.floor(this.distanceCovered / 1000) + 1;
+    const effectiveDifficulty = job.isEndless
+      ? Math.min(4.0, 1 + this.distanceCovered / 950)
+      : job.difficulty;
+
+    if (job.isEndless) {
+      // Award milestone cash every 500m in Infinite Mode!
+      if (this.distanceCovered >= this.nextEndlessMilestone) {
+        const reward = 3.5 + (endlessLevel - 1) * 0.75;
+        this.endlessMilestoneEarned += reward;
+        this.audio.playStuntBonus();
+        this.callbacks.onEventPopup(
+          `♾️ ¡${this.nextEndlessMilestone}m! +$${reward.toFixed(2)}`,
+          '#4ade80'
+        );
+        this.nextEndlessMilestone += 500;
+      }
+
+      // Recurring surprise events every ~750m in Infinite Mode!
+      if (this.distanceCovered >= this.nextEndlessEventMeters && !this.piqueActive) {
+        this.nextEndlessEventMeters += 720 + Math.random() * 240;
+        if (Math.random() < 0.5) {
+          this.traffic.spawnTrancaJam();
+          this.audio.playRadioChirp();
+          this.sayChatter('📻 LÍNEA MOTOTAXI', '¡Mosca que se armó tremenda tranca adelante!');
+          this.callbacks.onEventPopup('🚗 ¡TRANCA ADELANTE! USA CORNETA O CONTRAVÍA', '#fb923c');
+        } else {
+          this.startPiqueDuel(topSpeedMs);
+        }
+      }
+    } else {
+      // Surprise Event 1: Sudden Caracas Tranca Jam around ~30% progress
+      if (!this.trancaTriggered && this.distanceCovered > job.distanceMeters * 0.28 && remainingNow > 320) {
+        this.trancaTriggered = true;
+        if (Math.random() < 0.72) {
+          this.traffic.spawnTrancaJam();
+          this.audio.playRadioChirp();
+          this.sayChatter('📻 LÍNEA MOTOTAXI', '¡Mosca muchachos, se armó una tranca adelante!');
+          this.callbacks.onEventPopup('🚗 ¡TRANCA ADELANTE! USA CORNETA O CONTRAVÍA', '#fb923c');
+        }
+      }
+
+      // Surprise Event 2: Street Race PIQUE Duel around ~48% progress!
+      if (!this.piqueTriggered && this.distanceCovered > job.distanceMeters * 0.45 && remainingNow > 380) {
+        this.piqueTriggered = true;
+        if (Math.random() < 0.78) {
+          this.startPiqueDuel(topSpeedMs);
+        }
       }
     }
 
@@ -691,7 +756,7 @@ export class MototaxiEngine {
       this.speedMs,
       this.playerX,
       this.wheelieAmount > 0.45,
-      job.difficulty
+      effectiveDifficulty
     );
 
     // Contravía risk-reward! Driving in the oncoming left lane charges turbo faster!
@@ -712,7 +777,7 @@ export class MototaxiEngine {
       const turboGain = (0.17 + nm.tightness * 0.1) * (1 + this.upgrades.turbo * 0.22) * oncomingBonus;
       this.turboEnergy = Math.min(1, this.turboEnergy + turboGain);
 
-      const tip = (1.1 + nm.tightness * 0.8) * this.combo * job.nearMissBonusMult * oncomingBonus;
+      const tip = (0.45 + nm.tightness * 0.35) * this.combo * job.nearMissBonusMult * oncomingBonus;
       this.stuntTips += tip;
       this.shakeIntensity = Math.max(this.shakeIntensity, nm.vehicle.oncoming ? 0.16 : 0.09);
 
@@ -734,7 +799,7 @@ export class MototaxiEngine {
           : '#00f5d4';
       this.callbacks.onEventPopup(`${label} x${this.combo.toFixed(1)}! +$${tip.toFixed(2)}`, color);
 
-      if (Math.random() < 0.45 || job.nervous || nm.vehicle.oncoming) {
+      if (!job.isEndless && (Math.random() < 0.45 || job.nervous || nm.vehicle.oncoming)) {
         this.sayChatter(job.cargoLabel.toUpperCase(), pickRandom(PASSENGER_QUOTES[job.cargo].nearMiss));
       }
     }
@@ -746,12 +811,14 @@ export class MototaxiEngine {
       this.comboTimer = 5.0;
       this.maxCombo = Math.max(this.maxCombo, this.combo);
       this.turboEnergy = Math.min(1, this.turboEnergy + 0.26);
-      const tip = 2.2 * this.combo;
+      const tip = 1.0 * this.combo;
       this.stuntTips += tip;
       this.audio.playStuntBonus();
       if (job.dogJoy) this.dogJoy = Math.min(100, this.dogJoy + 18);
       this.callbacks.onEventPopup(`🏍️ ¡CABALLITO SOBRE HUECO! +$${tip.toFixed(2)}`, '#fbbf24');
-      this.sayChatter(job.cargoLabel.toUpperCase(), pickRandom(PASSENGER_QUOTES[job.cargo].wheelie));
+      if (!job.isEndless) {
+        this.sayChatter(job.cargoLabel.toUpperCase(), pickRandom(PASSENGER_QUOTES[job.cargo].wheelie));
+      }
     }
 
     // Handle Alcabala Clean Dodge ("Fuga Limpia")
@@ -761,10 +828,28 @@ export class MototaxiEngine {
       this.comboTimer = 5.0;
       this.maxCombo = Math.max(this.maxCombo, this.combo);
       this.turboEnergy = Math.min(1, this.turboEnergy + 0.32);
-      const tip = 3.5 * this.combo;
+      const tip = 1.6 * this.combo;
       this.stuntTips += tip;
       this.audio.playStuntBonus();
       this.callbacks.onEventPopup(`🚨 ¡ALCABALA BURLADA! +$${tip.toFixed(2)}`, '#a78bfa');
+    }
+
+    // Handle Gasoil / Oil Slick Hit — triggers slippery fishtail skid!
+    if (events.oilHits > 0) {
+      this.skidTimer = Math.max(0.85, 1.5 - this.upgrades.handling * 0.14);
+      this.skidDir = Math.random() < 0.5 ? -1 : 1;
+      this.wheelieActive = false;
+      this.speedMs = Math.max(11, this.speedMs * 0.86);
+      this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
+      this.passengerStress = Math.min(100, this.passengerStress + 35);
+      this.audio.playSkid();
+      this.particles.emitWaterSpray(this.playerX, 0, this.speedMs);
+      this.callbacks.onEventPopup('🛢️ ¡GASOIL EN LA VÍA! ¡DERRAPANDO!', '#c084fc');
+
+      if (job.fragile) {
+        const dmg = Math.max(5, 11 - this.upgrades.rack * 1.5);
+        this.integrity = Math.max(0, this.integrity - dmg);
+      }
     }
 
     // Handle Pothole Hit (without Wheelie)
@@ -850,7 +935,8 @@ export class MototaxiEngine {
       this.integrity,
       this.passengerStress,
       this.passengerHype,
-      this.clockSec
+      this.clockSec,
+      this.skidTimer > 0 ? Math.min(1, this.skidTimer) : 0
     );
 
     if (this.cameraMode === 'third') {
@@ -948,17 +1034,22 @@ export class MototaxiEngine {
 
     // Push HUD update
     const weatherBadge = isRain ? `${timeMeta.icon}🌧️` : timeMeta.icon;
+    const endlessProgress = (this.distanceCovered % 500) / 500;
     this.callbacks.onHudUpdate({
       speedKmh: Math.round(speedKmh),
-      remainingMeters: Math.round(remainingMeters),
-      progressRatio: Math.min(1, this.distanceCovered / job.distanceMeters),
+      distanceCovered: Math.round(this.distanceCovered),
+      remainingMeters: job.isEndless ? Math.round(500 - (this.distanceCovered % 500)) : Math.round(remainingMeters),
+      progressRatio: job.isEndless ? endlessProgress : Math.min(1, this.distanceCovered / job.distanceMeters),
       timeRemaining: Math.max(0, this.timeRemaining),
+      isEndless: Boolean(job.isEndless),
+      endlessLevel,
       turboRatio: this.turboEnergy,
       hornReadyRatio: 1 - this.hornCooldown / this.hornMaxCooldown,
       combo: this.combo,
-      earnedSoFar: job.basePay + this.stuntTips + this.piqueBonusEarned,
+      earnedSoFar: job.basePay + this.endlessMilestoneEarned + this.stuntTips + this.piqueBonusEarned,
       isWheelie: this.wheelieActive,
       isTurbo: this.turboActive,
+      isSkidding: this.skidTimer > 0,
       inContravia,
       lives: this.lives,
       maxLives: this.maxLives,
@@ -967,7 +1058,7 @@ export class MototaxiEngine {
       destination: job.destination,
       cargoBadge: `${job.emoji} ${job.cargoLabel.toUpperCase()} · ${weatherBadge}`,
       radioLabel: RADIO_LABELS[this.audio.getStation()],
-      cargoStatus: this.buildCargoLiveStatus(job, speedKmh),
+      cargoStatus: this.buildCargoLiveStatus(job, speedKmh, endlessLevel),
       pique: {
         active: this.piqueActive,
         remainingMeters: Math.max(0, Math.round(this.piqueRemainingMeters)),
@@ -979,16 +1070,30 @@ export class MototaxiEngine {
     // Check Finish Conditions
     if (this.lives <= 0) {
       this.enterWreckSequence();
-    } else if (this.distanceCovered >= job.distanceMeters) {
+    } else if (!job.isEndless && this.distanceCovered >= job.distanceMeters) {
       this.finishRun(true, '¡CARRERITA COMPLETADA!');
     } else if (job.fragile && this.integrity <= 0) {
       this.finishRun(false, '¡LA TORTA QUEDÓ HECHA PURÉ!');
-    } else if (this.timeRemaining <= 0) {
+    } else if (!job.isEndless && this.timeRemaining <= 0) {
       this.finishRun(false, '¡SE ACABÓ EL TIEMPO!');
     }
   }
 
-  private buildCargoLiveStatus(job: CarreritaJob, speedKmh: number): CargoLiveStatus {
+  private buildCargoLiveStatus(job: CarreritaJob, speedKmh: number, endlessLevel = 1): CargoLiveStatus {
+    if (job.isEndless) {
+      const pct = Math.round(((this.distanceCovered % 500) / 500) * 100);
+      if (this.skidTimer > 0) {
+        return { avatar: '🛢️', name: `MODO INFINITO · NIVEL ${endlessLevel}`, stateText: '¡PISASTE GASOIL, CONTROLA!', meterLabel: 'HITO 500M', meterPct: pct, mood: 'danger' };
+      }
+      return {
+        avatar: '♾️',
+        name: `MODO INFINITO · NIVEL ${endlessLevel}`,
+        stateText: `RECORRIDO: ${Math.round(this.distanceCovered).toLocaleString()} m`,
+        meterLabel: 'HITO +$',
+        meterPct: pct,
+        mood: endlessLevel >= 3 ? 'hype' : 'good',
+      };
+    }
     if (job.cargo === 'torta') {
       const pct = Math.round(this.integrity);
       if (pct >= 80) {
@@ -1069,8 +1174,8 @@ export class MototaxiEngine {
     this.piqueRivalMesh.position.set(this.piqueRivalX, 0, this.piqueRivalZ);
 
     this.audio.playRadioChirp();
-    this.sayChatter('📻 LÍNEA MOTOTAXI', '¡Un loco en moto te reta a un PIQUE por $35!');
-    this.callbacks.onEventPopup('🔥 ¡PIQUE CALLEJERO! PÁSALO POR +$35', '#facc15');
+    this.sayChatter('📻 LÍNEA MOTOTAXI', `¡Un loco en moto te reta a un PIQUE por $${this.piqueReward}!`);
+    this.callbacks.onEventPopup(`🔥 ¡PIQUE CALLEJERO! PÁSALO POR +$${this.piqueReward}`, '#facc15');
   }
 
   private updatePiqueDuel(dt: number, distDelta: number): void {
@@ -1178,38 +1283,49 @@ export class MototaxiEngine {
     this.audio.setMusicActive(false);
     this.audio.playResult(success);
 
-    const basePay = success ? job.basePay : Math.round(job.basePay * 0.2);
-    const speedBonus = success ? Math.round(this.timeRemaining * 0.85 * 100) / 100 : 0;
-    const stuntBonus = Math.round(this.stuntTips * (success ? 1 : 0.4) * 100) / 100;
+    const isEndless = Boolean(job.isEndless);
+    const basePay = isEndless
+      ? Math.round(this.endlessMilestoneEarned * 100) / 100
+      : success
+        ? job.basePay
+        : this.lives <= 0
+          ? 0
+          : Math.round(job.basePay * 0.12);
+    const speedBonus = !isEndless && success ? Math.round(this.timeRemaining * 0.35 * 100) / 100 : 0;
+    const stuntBonus = Math.round(this.stuntTips * (isEndless || success ? 1 : 0.25) * 100) / 100;
 
     let integrityBonus = 0;
-    if (success && job.fragile) {
-      integrityBonus = Math.round((this.integrity / 100) * job.basePay * 0.85 * 100) / 100;
-    } else if (success && job.hotFood && this.foodTemp >= 68) {
-      integrityBonus = Math.round(job.basePay * 0.7 * 100) / 100;
-    } else if (success && job.dogJoy && this.dogJoy >= 72) {
-      integrityBonus = Math.round(job.basePay * 0.65 * 100) / 100;
-    } else if (success && job.nervous && this.crashes === 0) {
-      integrityBonus = Math.round(job.basePay * 0.45 * 100) / 100;
+    if (!isEndless && success && job.fragile) {
+      integrityBonus = Math.round((this.integrity / 100) * job.basePay * 0.6 * 100) / 100;
+    } else if (!isEndless && success && job.hotFood && this.foodTemp >= 68) {
+      integrityBonus = Math.round(job.basePay * 0.5 * 100) / 100;
+    } else if (!isEndless && success && job.dogJoy && this.dogJoy >= 72) {
+      integrityBonus = Math.round(job.basePay * 0.5 * 100) / 100;
+    } else if (!isEndless && success && job.nervous && this.crashes === 0) {
+      integrityBonus = Math.round(job.basePay * 0.35 * 100) / 100;
     }
 
     // Physical 3D finish delivery-zone bonus (arrived on the right green zone or braking!)
     const hitRightZone = this.playerX >= this.finishZone.deliveryZoneMinX;
-    const finishZoneBonus = success && (hitRightZone || this.wasBrakingAtFinish) ? 8.0 : 0;
+    const finishZoneBonus = !isEndless && success && (hitRightZone || this.wasBrakingAtFinish) ? 4.0 : 0;
     const piqueBonus = this.piqueBonusEarned;
 
     const totalEarned =
       Math.round((basePay + speedBonus + stuntBonus + integrityBonus + finishZoneBonus + piqueBonus) * 100) / 100;
 
-    const reputationDelta = success
-      ? this.crashes === 0
-        ? 0.16
-        : 0.08
-      : -0.12;
+    const reputationDelta = isEndless
+      ? this.distanceCovered >= 1500
+        ? 0.08
+        : 0
+      : success
+        ? this.crashes === 0
+          ? 0.14
+          : 0.06
+        : -0.14;
 
     this.callbacks.onRunFinished({
-      success,
-      reason,
+      success: isEndless ? this.distanceCovered >= 1000 : success,
+      reason: isEndless ? `♾️ RECORRISTE ${Math.round(this.distanceCovered).toLocaleString()} METROS` : reason,
       job,
       basePay,
       speedBonus,
@@ -1219,6 +1335,7 @@ export class MototaxiEngine {
       piqueBonus,
       totalEarned,
       reputationDelta,
+      distanceMeters: Math.round(this.distanceCovered),
       nearMisses: this.nearMisses,
       wheelieDodges: this.wheelieDodges,
       alcabalasDodged: this.alcabalasDodged,

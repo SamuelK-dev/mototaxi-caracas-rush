@@ -148,9 +148,10 @@ export function generateJobBoard(
     );
 
     const conditionBonus =
-      (timeOfDay === 'night' ? 1.2 : 1.0) * (weather === 'rain' ? 1.25 : 1.0);
+      (timeOfDay === 'night' ? 1.18 : 1.0) * (weather === 'rain' ? 1.22 : 1.0);
+    // Tighter, more rewarding economy progression
     const basePay = Math.round(
-      (14 + dest.diff * 6 + bikeTierIndex * 10) * tpl.payFactor * conditionBonus * repBonus
+      (7 + dest.diff * 3.5 + bikeTierIndex * 4.5) * tpl.payFactor * conditionBonus * repBonus
     );
 
     const extraNote =
@@ -182,6 +183,31 @@ export function generateJobBoard(
       dogJoy: tpl.dogJoy,
     };
   });
+}
+
+export function createEndlessJob(
+  timeOfDay: TimeOfDay,
+  weather: WeatherType
+): CarreritaJob {
+  return {
+    id: `endless_${Date.now()}`,
+    destination: 'LA FAJARDO ∞',
+    cargo: 'chamo',
+    cargoLabel: 'Modo Infinito',
+    emoji: '♾️',
+    description: 'Sobrevive todo lo que puedas con 3 vidas. La dificultad sube cada kilómetro.',
+    distanceMeters: 9999999,
+    timeLimitSec: 99999,
+    basePay: 0,
+    difficulty: 1,
+    timeOfDay,
+    weather,
+    isEndless: true,
+    steeringWeight: 1.0,
+    nearMissBonusMult: 1.0,
+    fragile: false,
+    nervous: false,
+  };
 }
 
 export function getTimeBadge(timeOfDay: TimeOfDay): { label: string; icon: string; clock: string } {

@@ -1,6 +1,6 @@
 import { MototaxiEngine, HudSnapshot } from './game/engine';
 import { TiltController } from './game/tiltControls';
-import { generateJobBoard, getTimeBadge, PASSENGER_QUOTES, pickRandom } from './game/jobs';
+import { createEndlessJob, generateJobBoard, getTimeBadge, PASSENGER_QUOTES, pickRandom } from './game/jobs';
 import {
   BIKES,
   BikeId,
@@ -8,6 +8,8 @@ import {
   GEAR_CATALOG,
   NEON_CATALOG,
   PAINT_CATALOG,
+  TimeOfDay,
+  WeatherType,
   defaultSave,
   getBikeById,
   getEffectiveTopSpeedKmh,
@@ -41,6 +43,7 @@ const hudCargoMeterLabel = document.getElementById('hud-cargo-meter-label') as H
 const hudCargoMeterFill = document.getElementById('hud-cargo-meter-fill') as HTMLDivElement;
 const hudCargoMeterVal = document.getElementById('hud-cargo-meter-val') as HTMLElement;
 const hudTimerCard = document.getElementById('hud-timer-card') as HTMLDivElement;
+const hudTimerLabel = document.getElementById('hud-timer-label') as HTMLDivElement;
 const hudTimer = document.getElementById('hud-timer') as HTMLDivElement;
 const hudLives = document.getElementById('hud-lives') as HTMLDivElement;
 const hudRunMoney = document.getElementById('hud-run-money') as HTMLDivElement;
@@ -54,6 +57,7 @@ const hudHornFill = document.getElementById('hud-horn-fill') as HTMLDivElement;
 const hudSpeed = document.getElementById('hud-speed') as HTMLDivElement;
 const hudWheelieBadge = document.getElementById('hud-wheelie-badge') as HTMLDivElement;
 const hudContraviaBadge = document.getElementById('hud-contravia-badge') as HTMLDivElement;
+const hudSkidBadge = document.getElementById('hud-skid-badge') as HTMLDivElement;
 const wreckBanner = document.getElementById('wreck-banner') as HTMLDivElement;
 const chatterBox = document.getElementById('chatter-box') as HTMLDivElement;
 const chatterSpeaker = document.getElementById('chatter-speaker') as HTMLSpanElement;
@@ -66,6 +70,9 @@ const menuBank = document.getElementById('menu-bank') as HTMLSpanElement;
 const menuBikeName = document.getElementById('menu-bike-name') as HTMLSpanElement;
 const dispatchVipHint = document.getElementById('dispatch-vip-hint') as HTMLSpanElement;
 const jobsGrid = document.getElementById('jobs-grid') as HTMLDivElement;
+const endlessRecordEl = document.getElementById('endless-record') as HTMLDivElement;
+const endlessClimateSel = document.getElementById('endless-climate') as HTMLSelectElement;
+const btnStartEndless = document.getElementById('btn-start-endless') as HTMLButtonElement;
 const bikesGrid = document.getElementById('bikes-grid') as HTMLDivElement;
 const garageOwnedCount = document.getElementById('garage-owned-count') as HTMLSpanElement;
 const garageTallerTitle = document.getElementById('garage-taller-title') as HTMLDivElement;
@@ -151,7 +158,9 @@ function renderHud(s: HudSnapshot): void {
   hudCargoBadge.textContent = s.cargoBadge;
   hudDest.textContent = s.destination;
   hudProgressFill.style.width = `${(s.progressRatio * 100).toFixed(1)}%`;
-  hudDistance.textContent = `${s.remainingMeters.toLocaleString()} m`;
+  hudDistance.textContent = s.isEndless
+    ? `Faltan ${s.remainingMeters} m pa’ hito`
+    : `${s.remainingMeters.toLocaleString()} m`;
 
   hudIntegrityWrap.classList.toggle('hidden', !s.showIntegrity);
   if (s.showIntegrity) {
@@ -169,8 +178,15 @@ function renderHud(s: HudSnapshot): void {
   hudCargoMeterFill.style.width = `${cs.meterPct}%`;
   hudCargoMeterVal.textContent = `${cs.meterPct}%`;
 
-  hudTimer.textContent = s.timeRemaining.toFixed(1);
-  hudTimerCard.classList.toggle('urgent', s.timeRemaining < 10 || s.lives === 1);
+  if (s.isEndless) {
+    hudTimerLabel.textContent = `DISTANCIA · NVL ${s.endlessLevel}`;
+    hudTimer.textContent = `${s.distanceCovered.toLocaleString()}m`;
+    hudTimerCard.classList.toggle('urgent', s.lives === 1);
+  } else {
+    hudTimerLabel.textContent = 'TIEMPO';
+    hudTimer.textContent = s.timeRemaining.toFixed(1);
+    hudTimerCard.classList.toggle('urgent', s.timeRemaining < 10 || s.lives === 1);
+  }
 
   hudLives.textContent = '❤️'.repeat(s.lives) + '🖤'.repeat(Math.max(0, s.maxLives - s.lives));
   hudLives.classList.toggle('low-lives', s.lives === 1);
@@ -194,6 +210,7 @@ function renderHud(s: HudSnapshot): void {
   hudSpeed.classList.toggle('turbo-speed', s.isTurbo);
   hudWheelieBadge.classList.toggle('hidden', !s.isWheelie);
   hudContraviaBadge.classList.toggle('hidden', !s.inContravia);
+  hudSkidBadge.classList.toggle('hidden', !s.isSkidding);
 }
 
 function pushEventPopup(text: string, color: string): void {
@@ -240,9 +257,17 @@ function handleRunFinished(summary: RunSummary): void {
   pauseOverlay.classList.add('hidden');
   wreckBanner.classList.add('hidden');
 
+  const isEndless = Boolean(summary.job.isEndless);
   save.bank = Math.round((save.bank + summary.totalEarned) * 100) / 100;
-  if (summary.success) save.completedJobs++;
+  if (!isEndless && summary.success) save.completedJobs++;
   if (summary.maxCombo > save.bestCombo) save.bestCombo = summary.maxCombo;
+
+  let newEndlessRecord = false;
+  if (isEndless && summary.distanceMeters > save.bestEndlessMeters) {
+    save.bestEndlessMeters = summary.distanceMeters;
+    newEndlessRecord = true;
+  }
+
   save.reputation = Math.round(
     Math.max(3.0, Math.min(5.0, save.reputation + summary.reputationDelta)) * 100
   ) / 100;
@@ -250,20 +275,32 @@ function handleRunFinished(summary: RunSummary): void {
 
   resultBadge.textContent = summary.reason;
   resultBadge.className = `result-badge ${summary.success ? 'win' : 'fail'}`;
-  resultTitle.textContent = summary.success
-    ? `LLEGASTE A ${summary.job.destination}`
-    : `NO LLEGASTE A ${summary.job.destination}`;
+  resultTitle.textContent = isEndless
+    ? newEndlessRecord
+      ? '🏆 ¡NUEVO RÉCORD INFINITO!'
+      : 'FIN DEL RECORRIDO INFINITO'
+    : summary.success
+      ? `LLEGASTE A ${summary.job.destination}`
+      : `NO LLEGASTE A ${summary.job.destination}`;
 
-  const quotePool = summary.success
-    ? PASSENGER_QUOTES[summary.job.cargo].win
-    : PASSENGER_QUOTES[summary.job.cargo].lose;
-  resultQuote.textContent = `"${pickRandom(quotePool)}"`;
+  if (isEndless) {
+    resultQuote.textContent = newEndlessRecord
+      ? `"¡${summary.distanceMeters.toLocaleString()} metros en la Fajardo! ¡Nuevo récord personal!"`
+      : `"Récord personal actual: ${save.bestEndlessMeters.toLocaleString()} m"`;
+  } else {
+    const quotePool = summary.success
+      ? PASSENGER_QUOTES[summary.job.cargo].win
+      : PASSENGER_QUOTES[summary.job.cargo].lose;
+    resultQuote.textContent = `"${pickRandom(quotePool)}"`;
+  }
 
   const rows: [string, string][] = [
-    ['Tarifa de carrerita', `$${summary.basePay.toFixed(2)}`],
-    ['Bono de rapidez', `+$${summary.speedBonus.toFixed(2)}`],
-    [`Chupar espejo (${summary.nearMisses}) & piruetas`, `+$${summary.stuntBonus.toFixed(2)}`],
+    [isEndless ? 'Bonos por hitos (c/500m)' : 'Tarifa de carrerita', `$${summary.basePay.toFixed(2)}`],
   ];
+  if (!isEndless) {
+    rows.push(['Bono de rapidez', `+$${summary.speedBonus.toFixed(2)}`]);
+  }
+  rows.push([`Chupar espejo (${summary.nearMisses}) & piruetas`, `+$${summary.stuntBonus.toFixed(2)}`]);
   if (summary.integrityBonus > 0) {
     rows.push(['Bono VIP / entrega impecable', `+$${summary.integrityBonus.toFixed(2)}`]);
   }
@@ -314,6 +351,7 @@ function renderMenuState(): void {
   menuReputation.textContent = `⭐ ${save.reputation.toFixed(1)} · ${rank}`;
   menuBank.textContent = `$${save.bank.toFixed(2)}`;
   menuBikeName.textContent = equippedBike.name;
+  endlessRecordEl.textContent = `🏆 Récord personal: ${save.bestEndlessMeters.toLocaleString()} m`;
   btnMuteMenu.textContent = engine.audio.isMuted() ? '🔇' : '🔊';
 
   if (save.completedJobs < 2 && save.reputation < 4.0) {
@@ -609,6 +647,22 @@ document.querySelectorAll('.tab-btn[data-tab]').forEach((btn) => {
 btnReroll.addEventListener('click', () => {
   refreshJobs();
   renderMenuState();
+});
+
+btnStartEndless.addEventListener('click', () => {
+  const val = endlessClimateSel.value;
+  let timeOfDay: TimeOfDay = 'sunset';
+  let weather: WeatherType = 'clear';
+  if (val === 'random') {
+    const times: TimeOfDay[] = ['day', 'sunset', 'night'];
+    timeOfDay = times[Math.floor(Math.random() * times.length)];
+    weather = Math.random() < 0.38 ? 'rain' : 'clear';
+  } else {
+    const [t, w] = val.split('_');
+    timeOfDay = t as TimeOfDay;
+    weather = w as WeatherType;
+  }
+  launchJob(createEndlessJob(timeOfDay, weather));
 });
 
 btnMuteMenu.addEventListener('click', () => {

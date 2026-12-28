@@ -52,7 +52,7 @@
           </div>
 
           <div class="hud-card hud-timer-card" id="hud-timer-card">
-            <div class="hud-label">TIEMPO</div>
+            <div class="hud-label" id="hud-timer-label">TIEMPO</div>
             <div class="hud-timer" id="hud-timer">45.0</div>
             <div class="hud-lives" id="hud-lives" aria-label="Vidas">❤️❤️❤️</div>
           </div>
@@ -67,7 +67,7 @@
 
         <!-- Pique Street Race Live Duel Banner -->
         <div id="pique-banner" class="hidden">
-          <span class="pique-tag">🔥 PIQUE CALLEJERO · +$35</span>
+          <span class="pique-tag">🔥 PIQUE CALLEJERO · +$18</span>
           <strong id="pique-status">¡VAS GANANDO!</strong>
           <span id="pique-dist">280 m</span>
         </div>
@@ -103,6 +103,7 @@
             <div class="speed-unit">KM/H</div>
             <div class="wheelie-badge hidden" id="hud-wheelie-badge">🔥 CABALLITO</div>
             <div class="contravia-badge hidden" id="hud-contravia-badge">⚠️ CONTRAVÍA · x2</div>
+            <div class="skid-badge hidden" id="hud-skid-badge">🛢️ ¡GASOIL! DERRAPE</div>
           </div>
 
           <div class="hud-controls-mini">
@@ -202,6 +203,27 @@
               </div>
             </div>
             <div class="jobs-grid" id="jobs-grid"></div>
+
+            <!-- Infinite Mode Banner Card -->
+            <div class="endless-card">
+              <div class="endless-left">
+                <div class="endless-kicker">♾️ MODO INFINITO · SIN TIEMPO LÍMITE</div>
+                <div class="endless-title">LA FAJARDO SIN FIN</div>
+                <div class="endless-desc">Sobrevive con 3 vidas mientras sube la dificultad cada kilómetro. Ganas bono cada 500 m + propinas.</div>
+                <div class="endless-record" id="endless-record">🏆 Récord personal: 0 m</div>
+              </div>
+              <div class="endless-right">
+                <select id="endless-climate" class="endless-select" aria-label="Horario y clima">
+                  <option value="random">🎲 Clima aleatorio</option>
+                  <option value="day_clear">☀️ Día soleado</option>
+                  <option value="sunset_clear">🌅 Atardecer</option>
+                  <option value="night_clear">🌙 Noche</option>
+                  <option value="sunset_rain">🌧️ Atardecer con lluvia</option>
+                  <option value="night_rain">⛈️ Noche con aguacero</option>
+                </select>
+                <button class="btn-endless" id="btn-start-endless" type="button">♾️ RODAR INFINITO</button>
+              </div>
+            </div>
           </section>
 
           <!-- Tab: Garaje & Taller Criollo -->
