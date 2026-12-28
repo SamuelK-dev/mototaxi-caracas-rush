@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TimeOfDay, WeatherType } from './types';
 import { getBillboardTexture, getBuildingFacadeTexture } from './plates';
+import { createGlowSprite } from './visuals';
 
 export const ROAD_WIDTH = 17.0;          // 5 exact lanes of 3.4m (1 contravía + 4 normal), zero outer-wall exploit gap!
 export const LANE_WIDTH = 3.4;
@@ -57,11 +58,13 @@ export class CaracasWorld {
   private haloMesh!: THREE.Mesh;
   private cloudMat!: THREE.MeshBasicMaterial;
   private starsPoints!: THREE.Points;
-  private mountainMatFar!: THREE.MeshLambertMaterial;
-  private mountainMatNear!: THREE.MeshLambertMaterial;
-  private roadMaterial: THREE.MeshLambertMaterial;
+  private mountainMatFar!: THREE.MeshStandardMaterial;
+  private mountainMatNear!: THREE.MeshStandardMaterial;
+  private roadMaterial: THREE.MeshStandardMaterial;
+  private roadPuddleTex!: THREE.CanvasTexture;
   private groundMat: THREE.MeshLambertMaterial;
   private lampGlowMat: THREE.MeshBasicMaterial;
+  private lampHalos: THREE.Sprite[] = [];
   private windowMat: THREE.MeshBasicMaterial;
 
   // 3D Rain streaks
@@ -174,18 +177,25 @@ export class CaracasWorld {
     this.starsPoints.visible = false;
     group.add(this.starsPoints);
 
-    // Retro low-poly clouds
+    // Soft sculpted puffy horizon clouds (overlapping spheres, not rigid boxes!)
     this.cloudMat = new THREE.MeshBasicMaterial({
       color: 0xffa06b,
       transparent: true,
       opacity: 0.45,
       fog: false,
     });
+    const puffGeo = new THREE.SphereGeometry(1, 10, 8);
     for (let i = 0; i < 12; i++) {
-      const w = 24 + (i % 4) * 16;
-      const cloud = new THREE.Mesh(new THREE.BoxGeometry(w, 2.8, 7), this.cloudMat);
-      cloud.position.set(-180 + i * 34, 52 + (i % 3) * 12, -285 - (i % 3) * 20);
-      group.add(cloud);
+      const cloudGroup = new THREE.Group();
+      const baseW = 12 + (i % 4) * 5;
+      for (let p = 0; p < 3; p++) {
+        const puff = new THREE.Mesh(puffGeo, this.cloudMat);
+        puff.scale.set(baseW * (p === 1 ? 1.15 : 0.78), 3.4 + (p === 1 ? 1.8 : 0), 5);
+        puff.position.set((p - 1) * baseW * 0.72, p === 1 ? 1.2 : 0, 0);
+        cloudGroup.add(puff);
+      }
+      cloudGroup.position.set(-185 + i * 35, 56 + (i % 3) * 14, -290 - (i % 3) * 18);
+      group.add(cloudGroup);
     }
 
     this.scene.add(group);
@@ -195,115 +205,137 @@ export class CaracasWorld {
   private createElAvilaRange(): THREE.Group {
     const group = new THREE.Group();
 
-    // Distant iconic Caracas backdrop: El Ávila mountain ridge looming along the left & horizon!
-    this.mountainMatFar = new THREE.MeshLambertMaterial({
+    // Organic sculpted Caracas El Ávila mountain ridge (smooth terrain mesh — NO pointy cones!)
+    this.mountainMatFar = new THREE.MeshStandardMaterial({
       color: 0x3b2c59,
-      flatShading: true,
+      roughness: 0.94,
+      metalness: 0.02,
       fog: false,
     });
-    this.mountainMatNear = new THREE.MeshLambertMaterial({
+    this.mountainMatNear = new THREE.MeshStandardMaterial({
       color: 0x2f4b47,
-      flatShading: true,
+      roughness: 0.92,
+      metalness: 0.02,
       fog: false,
     });
 
-    // Main horizon peaks
-    const peaks = [
-      { x: -175, z: -270, r: 95, h: 115, near: false },
-      { x: -95, z: -260, r: 85, h: 132, near: true }, // Pico Ávila
-      { x: -12, z: -275, r: 105, h: 102, near: false },
-      { x: 82, z: -265, r: 90, h: 124, near: true },  // Pico Naiguatá silhouette
-      { x: 175, z: -270, r: 95, h: 98, near: false },
-      // Side flanks along the left of the Fajardo highway
-      { x: -155, z: -150, r: 80, h: 82, near: true },
-      { x: -165, z: -40, r: 85, h: 74, near: true },
-    ];
+    const buildRidge = (
+      width: number,
+      depth: number,
+      maxHeight: number,
+      seedOffset: number,
+      mat: THREE.Material
+    ) => {
+      const geo = new THREE.PlaneGeometry(width, depth, 68, 16);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position as THREE.BufferAttribute;
 
-    for (const p of peaks) {
-      const geo = new THREE.ConeGeometry(p.r, p.h, 6);
-      const mesh = new THREE.Mesh(geo, p.near ? this.mountainMatNear : this.mountainMatFar);
-      mesh.position.set(p.x, p.h * 0.44 - 8, p.z);
-      mesh.rotation.y = p.x * 0.03;
-      group.add(mesh);
-    }
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const z = pos.getZ(i);
+        // Bell curve along depth (Z) so ridge rises smoothly from the valley floor
+        const zNorm = 1 - Math.pow(Math.abs(z) / (depth * 0.5), 1.6);
+        const edgeFade = Math.max(0, 1 - Math.pow(Math.abs(x) / (width * 0.5), 3.2));
+        // Multi-octave organic mountain profile resembling Pico Ávila & Pico Naiguatá
+        const h1 = Math.sin(x * 0.017 + seedOffset) * 0.42 + 0.58;
+        const h2 = Math.sin(x * 0.043 + seedOffset * 2.1) * 0.25;
+        const h3 = Math.cos(x * 0.088 + z * 0.035 + seedOffset) * 0.14;
+        const peakBoost = Math.exp(-Math.pow((x + 88) / 55, 2)) * 0.45; // Pico Ávila
+        const naiguataBoost = Math.exp(-Math.pow((x - 95) / 60, 2)) * 0.38; // Pico Naiguatá
+        const y = Math.max(0, (h1 + h2 + h3 + peakBoost + naiguataBoost) * zNorm * edgeFade * maxHeight);
+        pos.setY(i, y - 6);
+      }
+      geo.computeVertexNormals();
+      return new THREE.Mesh(geo, mat);
+    };
 
-    // Iconic Hotel Humboldt cylindrical tower silhouette perched atop Pico Ávila!
+    const farRidge = buildRidge(620, 140, 118, 0.8, this.mountainMatFar);
+    farRidge.position.set(0, 0, -310);
+    group.add(farRidge);
+
+    const nearRidge = buildRidge(560, 125, 92, 2.3, this.mountainMatNear);
+    nearRidge.position.set(-15, 0, -255);
+    group.add(nearRidge);
+
+    // Side El Ávila foothills running smoothly along the left flank of the Fajardo
+    const leftFlank = buildRidge(340, 95, 64, 4.1, this.mountainMatNear);
+    leftFlank.rotation.y = Math.PI / 2;
+    leftFlank.position.set(-148, 0, -110);
+    group.add(leftFlank);
+
+    // Iconic Hotel Humboldt cylindrical tower perched atop Pico Ávila + glowing red aviation beacon!
     const humboldt = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.2, 3.2, 16, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffdfb0, fog: false })
+      new THREE.CylinderGeometry(3.0, 3.2, 16, 14),
+      new THREE.MeshBasicMaterial({ color: 0xffe4bd, fog: false })
     );
-    humboldt.position.set(-95, 118, -260);
+    humboldt.position.set(-88, 108, -252);
     group.add(humboldt);
 
-    // Subtle red aviation beacon on top of Humboldt
-    const beacon = new THREE.Mesh(
-      new THREE.SphereGeometry(1.1, 6, 6),
-      new THREE.MeshBasicMaterial({ color: 0xff3b3b, fog: false })
-    );
-    beacon.position.set(-95, 127.2, -260);
-    group.add(beacon);
+    const beaconGlow = createGlowSprite('rgba(255,80,80,1)', 'rgba(255,30,30,0.5)', 12, 12, 0.9);
+    beaconGlow.position.set(-88, 117.5, -252);
+    group.add(beaconGlow);
 
     this.scene.add(group);
     return group;
   }
 
-  private createRoadMaterial(): THREE.MeshLambertMaterial {
+  private createRoadMaterial(): THREE.MeshStandardMaterial {
+    const size = 1024;
     const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 512;
+    canvas.width = size;
+    canvas.height = size;
     const ctx = canvas.getContext('2d')!;
 
-    // Sun-baked Caracas highway asphalt
-    ctx.fillStyle = '#33343d';
-    ctx.fillRect(0, 0, 512, 512);
+    // Rich Caracas asphalt base
+    ctx.fillStyle = '#30323c';
+    ctx.fillRect(0, 0, size, size);
 
-    // Subtle retro pixel grain / worn asphalt streaks
-    for (let i = 0; i < 1600; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 512;
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.08)';
-      ctx.fillRect(x, y, 4, 8);
+    // Fine asphalt aggregate grain & subtle longitudinal tar seams
+    for (let i = 0; i < 6500; i++) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.085)';
+      ctx.fillRect(x, y, 3, 6);
     }
 
-    // Slightly darker tire wear tracks in all 5 lanes (1 contravía + 4 normal, 102.4px each)
-    ctx.fillStyle = 'rgba(18, 18, 24, 0.22)';
-    const laneXs = [51, 154, 256, 358, 461];
+    // Tire wear tracks in all 5 lanes (1 contravía + 4 normal, 204.8px each)
+    ctx.fillStyle = 'rgba(14, 15, 22, 0.24)';
+    const laneXs = [102, 307, 512, 717, 922];
     for (const lx of laneXs) {
-      ctx.fillRect(lx - 18, 0, 10, 512);
-      ctx.fillRect(lx + 8, 0, 10, 512);
+      ctx.fillRect(lx - 36, 0, 20, size);
+      ctx.fillRect(lx + 16, 0, 20, size);
     }
 
-    // Red-tinted asphalt warning strip & oncoming arrows in the CONTRAVÍA lane (px 6..98, center 51)
-    ctx.fillStyle = 'rgba(220, 38, 38, 0.16)';
-    ctx.fillRect(6, 0, 92, 512);
-    ctx.fillStyle = 'rgba(255, 224, 102, 0.6)';
-    for (let y = 70; y < 512; y += 256) {
-      // Downward-pointing arrow indicating ONCOMING traffic (contravía!)
-      ctx.fillRect(47, y, 8, 38);
+    // Red-tinted asphalt warning strip & crisp oncoming arrows in CONTRAVÍA lane
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.14)';
+    ctx.fillRect(12, 0, 184, size);
+    ctx.fillStyle = 'rgba(255, 224, 102, 0.65)';
+    for (let y = 140; y < size; y += 512) {
+      ctx.fillRect(94, y, 16, 76);
       ctx.beginPath();
-      ctx.moveTo(33, y + 36);
-      ctx.lineTo(69, y + 36);
-      ctx.lineTo(51, y + 62);
+      ctx.moveTo(66, y + 72);
+      ctx.lineTo(138, y + 72);
+      ctx.lineTo(102, y + 124);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Left & right outer edge white lines right beside the concrete barriers
+    // Outer solid white edge lines right beside barriers
     ctx.fillStyle = '#ececec';
-    ctx.fillRect(4, 0, 5, 512);
-    ctx.fillRect(503, 0, 5, 512);
+    ctx.fillRect(8, 0, 10, size);
+    ctx.fillRect(1006, 0, 10, size);
 
-    // DOUBLE SOLID YELLOW LINE separating Contravía from the 4 normal lanes! (x = -5.1 -> px 102)
+    // DOUBLE SOLID YELLOW LINE separating Contravía from normal lanes (x = -5.1 -> px 204)
     ctx.fillStyle = '#f5c242';
-    ctx.fillRect(98, 0, 4, 512);
-    ctx.fillRect(105, 0, 4, 512);
+    ctx.fillRect(196, 0, 8, size);
+    ctx.fillRect(210, 0, 8, size);
 
-    // Dashed lane dividers between the 4 normal lanes (512 / 64 = 8 exact tiles for seamless chunk joins)
+    // Dashed lane dividers between the 4 normal lanes (1024 / 128 = 8 exact seamless tiles)
     ctx.fillStyle = '#e8e8e8';
-    const dividers = [205, 307, 410];
+    const dividers = [410, 614, 819];
     for (const dx of dividers) {
-      for (let y = 0; y < 512; y += 64) {
-        ctx.fillRect(dx - 2, y + 10, 5, 34);
+      for (let y = 0; y < size; y += 128) {
+        ctx.fillRect(dx - 4, y + 20, 10, 68);
       }
     }
 
@@ -311,10 +343,47 @@ export class CaracasWorld {
     tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(1, 3);
-    tex.anisotropy = 4;
+    tex.anisotropy = 8;
     tex.colorSpace = THREE.SRGBColorSpace;
 
-    return new THREE.MeshLambertMaterial({ map: tex });
+    // Procedural asphalt bump + wet-puddle roughness map!
+    const roughCanvas = document.createElement('canvas');
+    roughCanvas.width = 256;
+    roughCanvas.height = 256;
+    const rctx = roughCanvas.getContext('2d')!;
+    rctx.fillStyle = '#d4d4d4'; // dry rough baseline
+    rctx.fillRect(0, 0, 256, 256);
+
+    // Glossy organic puddle patches (darker = shinier in roughnessMap!)
+    for (let i = 0; i < 28; i++) {
+      const px = Math.random() * 256;
+      const py = Math.random() * 256;
+      const rx = 10 + Math.random() * 22;
+      const ry = 18 + Math.random() * 38;
+      const grad = rctx.createRadialGradient(px, py, 2, px, py, Math.max(rx, ry));
+      grad.addColorStop(0, 'rgba(30, 30, 30, 0.85)');
+      grad.addColorStop(1, 'rgba(210, 210, 210, 0)');
+      rctx.fillStyle = grad;
+      rctx.fillRect(px - ry, py - ry, ry * 2, ry * 2);
+    }
+    for (let i = 0; i < 1800; i++) {
+      rctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
+      rctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 4);
+    }
+
+    this.roadPuddleTex = new THREE.CanvasTexture(roughCanvas);
+    this.roadPuddleTex.wrapS = THREE.RepeatWrapping;
+    this.roadPuddleTex.wrapT = THREE.RepeatWrapping;
+    this.roadPuddleTex.repeat.set(1, 3);
+
+    return new THREE.MeshStandardMaterial({
+      map: tex,
+      bumpMap: this.roadPuddleTex,
+      bumpScale: 0.04,
+      roughnessMap: this.roadPuddleTex,
+      roughness: 0.86,
+      metalness: 0.06,
+    });
   }
 
   private buildRoadChunks(): void {
@@ -348,28 +417,38 @@ export class CaracasWorld {
     rightGround.position.set(ROAD_WIDTH / 2 + 70, -0.35, -CHUNK_LENGTH / 2);
     group.add(rightGround);
 
-    // Concrete Jersey barriers ("defensas") with yellow-black retro paint stripes
-    const barrierMat = new THREE.MeshLambertMaterial({ color: 0xa59a92, flatShading: true });
-    const stripeMat = new THREE.MeshLambertMaterial({ color: 0xf4b41a, flatShading: true });
-    const barrierGeo = new THREE.BoxGeometry(0.65, 1.05, CHUNK_LENGTH);
+    // Profiled trapezoidal Concrete Jersey barriers ("defensas") with reflective yellow caps
+    const barrierMat = new THREE.MeshStandardMaterial({ color: 0xa59a92, roughness: 0.88, metalness: 0.04 });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf4b41a, roughness: 0.5 });
+    const jShape = new THREE.Shape();
+    jShape.moveTo(-0.42, 0);
+    jShape.lineTo(0.42, 0);
+    jShape.lineTo(0.32, 0.32);
+    jShape.lineTo(0.18, 1.06);
+    jShape.lineTo(-0.18, 1.06);
+    jShape.lineTo(-0.32, 0.32);
+    jShape.closePath();
+    const barrierGeo = new THREE.ExtrudeGeometry(jShape, { depth: CHUNK_LENGTH, bevelEnabled: false });
+    barrierGeo.translate(0, 0, -CHUNK_LENGTH);
+
     for (const side of [-1, 1]) {
       const barrier = new THREE.Mesh(barrierGeo, barrierMat);
-      barrier.position.set(side * (ROAD_WIDTH / 2 + 0.35), 0.52, -CHUNK_LENGTH / 2);
+      barrier.position.set(side * (ROAD_WIDTH / 2 + 0.38), 0, 0);
       group.add(barrier);
 
-      // Painted accent blocks along the defense wall
+      // Painted yellow safety stripes along the top of the Jersey barrier
       for (let z = -6; z > -CHUNK_LENGTH; z -= 14) {
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.25, 3.2), stripeMat);
-        cap.position.set(side * (ROAD_WIDTH / 2 + 0.35), 0.96, z);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 3.2), stripeMat);
+        cap.position.set(side * (ROAD_WIDTH / 2 + 0.38), 1.02, z);
         group.add(cap);
       }
     }
 
-    // Highway streetlamps (warm sodium orange glow at sunset/night, dim in sunny day)
-    const poleMat = new THREE.MeshLambertMaterial({ color: 0x5c5b66 });
+    // Highway streetlamps with warm glowing halos (visible at sunset, night & rain!)
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x646874, roughness: 0.45, metalness: 0.55 });
     for (const z of [-12, -40]) {
       for (const side of [-1, 1]) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 7.6, 5), poleMat);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 7.6, 8), poleMat);
         pole.position.set(side * (ROAD_WIDTH / 2 + 1.05), 3.8, z);
         group.add(pole);
 
@@ -380,6 +459,11 @@ export class CaracasWorld {
         const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.18, 0.32), this.lampGlowMat);
         bulb.position.set(side * (ROAD_WIDTH / 2 - 0.55), 7.36, z);
         group.add(bulb);
+
+        const halo = createGlowSprite('rgba(255,220,140,0.9)', 'rgba(255,155,60,0.35)', 4.6, 4.6, 0.72);
+        halo.position.set(side * (ROAD_WIDTH / 2 - 0.55), 7.22, z);
+        group.add(halo);
+        this.lampHalos.push(halo);
       }
     }
 
@@ -768,8 +852,19 @@ export class CaracasWorld {
       rainMat.color.setHex(0xffd8c2);
     }
 
-    // Wet dark asphalt sheen in rain!
-    this.roadMaterial.color.setHex(this.isRaining ? 0x9aa9bd : 0xffffff);
+    // Wet reflective asphalt with glossy puddles in rain!
+    this.roadMaterial.color.setHex(this.isRaining ? 0x8ea3bc : 0xffffff);
+    this.roadMaterial.roughness = this.isRaining ? 0.22 : 0.86;
+    this.roadMaterial.metalness = this.isRaining ? 0.28 : 0.05;
+    this.roadMaterial.needsUpdate = true;
+
+    // Streetlamp soft glowing halos (off in sunny day, strong at night/sunset/rain)
+    const showLampHalo = timeOfDay !== 'day' || this.isRaining;
+    const haloOpacity = timeOfDay === 'night' ? 0.85 : this.isRaining ? 0.55 : 0.5;
+    for (const halo of this.lampHalos) {
+      halo.visible = showLampHalo;
+      (halo.material as THREE.SpriteMaterial).opacity = haloOpacity;
+    }
   }
 
   private clearGuacamayas(): void {

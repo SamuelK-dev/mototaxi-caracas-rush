@@ -6,6 +6,7 @@ import { TrafficManager } from './traffic';
 import { SoundEngine, RADIO_LABELS } from './audio';
 import { WreckSequence } from './wreck';
 import { FinishZone3D } from './finishZone';
+import { DynamicEnvMap, ParticleFX } from './visuals';
 import { PASSENGER_QUOTES, RAIN_QUOTES, getTimeBadge, pickRandom } from './jobs';
 import {
   BIKES,
@@ -79,6 +80,8 @@ export class MototaxiEngine {
   private traffic: TrafficManager;
   private wreck: WreckSequence;
   private finishZone: FinishZone3D;
+  private envMap: DynamicEnvMap;
+  private particles: ParticleFX;
   public readonly audio: SoundEngine;
   private fxCanvas: HTMLCanvasElement;
   private fxCtx: CanvasRenderingContext2D;
@@ -175,6 +178,9 @@ export class MototaxiEngine {
     this.scene.add(this.camera);
 
     this.world = new CaracasWorld(this.scene);
+    this.envMap = new DynamicEnvMap(this.renderer);
+    this.envMap.applyToScene(this.scene, 'sunset', 'clear');
+    this.particles = new ParticleFX(this.scene);
     this.cockpit = new MotoCockpit(this.camera);
     this.playerBike = new PlayerBikeRig(this.scene);
     this.traffic = new TrafficManager(this.scene);
@@ -371,6 +377,8 @@ export class MototaxiEngine {
     this.wasBrakingAtFinish = false;
 
     this.world.setAtmosphere(job.timeOfDay, job.weather);
+    this.envMap.applyToScene(this.scene, job.timeOfDay, job.weather);
+    this.particles.clear();
     this.cockpit.setAtmosphere(job.timeOfDay, job.weather);
     this.playerBike.setAtmosphere(job.timeOfDay, job.weather);
     this.audio.setRainAmbience(job.weather === 'rain');
@@ -417,6 +425,8 @@ export class MototaxiEngine {
     this.audio.setSiren(false);
     this.audio.setMusicActive(false);
     this.world.setAtmosphere('sunset', 'clear');
+    this.envMap.applyToScene(this.scene, 'sunset', 'clear');
+    this.particles.clear();
     this.cockpit.setAtmosphere('sunset', 'clear');
     this.playerBike.setAtmosphere('sunset', 'clear');
   }
@@ -606,18 +616,29 @@ export class MototaxiEngine {
     this.lateralVel += (targetLatVel - this.lateralVel) * Math.min(1, dt * (steerAccel / 4.2));
     this.playerX += this.lateralVel * dt;
 
-    // Concrete barrier scrape clamping (scraping the defense wall slows you down!)
+    // Concrete barrier scrape clamping (scraping the defense wall slows you down & throws sparks!)
     if (this.playerX <= ROAD_MIN_X) {
       this.playerX = ROAD_MIN_X;
       this.lateralVel = Math.max(0, this.lateralVel);
       this.speedMs = Math.max(12, this.speedMs - 22 * dt);
       this.shakeIntensity = Math.max(this.shakeIntensity, 0.18);
+      if (Math.random() < dt * 18) this.particles.emitSparks(this.playerX - 0.45, 0.45, 0, 2);
     } else if (this.playerX >= ROAD_MAX_X) {
       this.playerX = ROAD_MAX_X;
       this.lateralVel = Math.min(0, this.lateralVel);
       this.speedMs = Math.max(12, this.speedMs - 22 * dt);
       this.shakeIntensity = Math.max(this.shakeIntensity, 0.18);
+      if (Math.random() < dt * 18) this.particles.emitSparks(this.playerX + 0.45, 0.45, 0, 2);
     }
+
+    // Dynamic wheel water spray in rain & nitro exhaust sparks during turbo!
+    if (isRain && Math.random() < dt * 28) {
+      this.particles.emitWaterSpray(this.playerX, 0, this.speedMs);
+    }
+    if (this.turboActive && Math.random() < dt * 36) {
+      this.particles.emitTurboTrail(this.playerX, 0, bike.accentColor);
+    }
+    this.particles.update(dt);
 
     // Timers
     if (this.hornCooldown > 0) this.hornCooldown = Math.max(0, this.hornCooldown - dt);
@@ -784,6 +805,7 @@ export class MototaxiEngine {
       this.lateralVel = bounceDir * 8.5;
 
       this.audio.playCrash(true);
+      this.particles.emitSparks(this.playerX, 0.65, -0.5, 18);
       this.callbacks.onDamageFlash();
       const livesText = this.lives > 0
         ? `(${this.lives} ${this.lives === 1 ? 'vida' : 'vidas'})`

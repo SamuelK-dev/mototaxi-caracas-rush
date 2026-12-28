@@ -10,6 +10,7 @@ import {
   WeatherType,
 } from './types';
 import { getContactShadowTexture, getRandomVenezuelanPlate } from './plates';
+import { createGlowSprite } from './visuals';
 
 /**
  * Full 3D third-person player motorcycle, animated mototaxista rider,
@@ -25,6 +26,7 @@ export class PlayerBikeRig {
   private frontWheel!: THREE.Group;
   private rearWheel!: THREE.Group;
   private brakeLightMat: THREE.MeshBasicMaterial;
+  private brakeGlow!: THREE.Sprite;
   private turboFlameMesh: THREE.Mesh;
   private headlightBeam: THREE.SpotLight;
   private headlightTarget: THREE.Object3D;
@@ -190,21 +192,22 @@ export class PlayerBikeRig {
     if (gearDef?.helmetHex !== undefined) this.riderHelmetMat.color.setHex(gearDef.helmetHex);
     if (gearDef?.vestHex !== undefined) this.riderVestMat.color.setHex(gearDef.vestHex);
 
-    const primaryMat = new THREE.MeshStandardMaterial({
+    const primaryMat = new THREE.MeshPhysicalMaterial({
       color: primaryHex,
-      roughness: 0.3,
-      metalness: 0.32,
-      flatShading: true,
+      roughness: 0.24,
+      metalness: 0.34,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.12,
     });
-    const accentMat = new THREE.MeshStandardMaterial({
+    const accentMat = new THREE.MeshPhysicalMaterial({
       color: accentHex,
-      roughness: 0.35,
-      metalness: 0.28,
-      flatShading: true,
+      roughness: 0.26,
+      metalness: 0.3,
+      clearcoat: 0.85,
     });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e2028, roughness: 0.6, metalness: 0.35 });
-    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ef, roughness: 0.25, metalness: 0.85 });
-    const seatMat = new THREE.MeshStandardMaterial({ color: 0x18181f, roughness: 0.85 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e2028, roughness: 0.52, metalness: 0.42 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.16, metalness: 0.92 });
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x16161d, roughness: 0.84 });
 
     const isScooter = bike.style === 'scooter';
     const isEnduro = bike.style === 'enduro';
@@ -221,103 +224,141 @@ export class PlayerBikeRig {
     this.rearWheel.position.set(0, wheelR, 0.72);
     this.bikeBodyGroup.add(this.rearWheel);
 
+    // Curved front fender arch + twin chrome front forks!
+    const fender = new THREE.Mesh(new THREE.TorusGeometry(wheelR + 0.05, 0.065, 8, 14, Math.PI * 0.75), primaryMat);
+    fender.rotation.y = Math.PI / 2;
+    fender.rotation.z = 0.35;
+    fender.position.set(0, wheelR, -0.78);
+    this.bikeBodyGroup.add(fender);
+
+    for (const s of [-0.11, 0.11]) {
+      const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.78, 8), chromeMat);
+      fork.position.set(s, wheelR + 0.38, -0.64);
+      fork.rotation.x = -0.32;
+      this.bikeBodyGroup.add(fork);
+    }
+
     if (isScooter) {
-      // === BERA MILAN SCOOTER ===
-      // Flat floorboard + chunky rounded scooter rear apron + front leg shield!
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.9), darkMat);
-      floor.position.set(0, 0.34, -0.1);
+      // === BERA MILAN SCOOTER (smooth rounded retro Italian-style bodywork!) ===
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 0.88), darkMat);
+      floor.position.set(0, 0.32, -0.1);
       this.bikeBodyGroup.add(floor);
 
-      const frontShield = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.68, 0.26), primaryMat);
-      frontShield.position.set(0, 0.68, -0.6);
-      frontShield.rotation.x = -0.2;
+      const frontShield = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.44, 8, 14), primaryMat);
+      frontShield.scale.set(1.05, 1.0, 0.55);
+      frontShield.position.set(0, 0.68, -0.58);
+      frontShield.rotation.x = -0.22;
       this.bikeBodyGroup.add(frontShield);
 
-      const rearBody = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.92), primaryMat);
-      rearBody.position.set(0, 0.56, 0.44);
+      const rearBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.62, 8, 14), primaryMat);
+      rearBody.rotation.x = Math.PI / 2;
+      rearBody.scale.set(1.05, 1.0, 0.85);
+      rearBody.position.set(0, 0.58, 0.42);
       this.bikeBodyGroup.add(rearBody);
 
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.1, 0.94), accentMat);
-      stripe.position.set(0, 0.62, 0.44);
+      const stripe = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.52, 6, 12), accentMat);
+      stripe.rotation.x = Math.PI / 2;
+      stripe.scale.set(1.04, 1.0, 0.25);
+      stripe.position.set(0, 0.62, 0.42);
       this.bikeBodyGroup.add(stripe);
 
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.88), seatMat);
-      seat.position.set(0, 0.82, 0.36);
+      const seat = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.62, 6, 12), seatMat);
+      seat.rotation.x = Math.PI / 2;
+      seat.scale.set(1.05, 1.0, 0.42);
+      seat.position.set(0, 0.84, 0.35);
       this.bikeBodyGroup.add(seat);
     } else {
-      // === MOTORCYCLE CHASSIS (Horse / SBR / KLR / R1) ===
-      const bodyW = isSuper ? 0.56 : 0.42;
-      const bodyH = isEnduro ? 0.52 : 0.44;
-      const chassis = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, 1.38), primaryMat);
-      chassis.position.set(0, isEnduro ? 0.74 : 0.64, -0.02);
-      this.bikeBodyGroup.add(chassis);
+      // === SCULPTED MOTORCYCLE CHASSIS (Horse / SBR / KLR / R1) ===
+      const bodyW = isSuper ? 0.54 : 0.4;
+      const engineBlock = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.52, 6, 12), darkMat);
+      engineBlock.rotation.x = Math.PI / 2;
+      engineBlock.position.set(0, 0.54, -0.02);
+      this.bikeBodyGroup.add(engineBlock);
 
-      // Sculpted tank + racing accent stripe
-      const tank = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.05, 0.24, 0.58), accentMat);
-      tank.position.set(0, isEnduro ? 0.98 : 0.88, -0.26);
+      // Sculpted aerodynamic side fairing / frame
+      const bodyCore = new THREE.Mesh(new THREE.CapsuleGeometry(bodyW * 0.52, 0.92, 8, 14), primaryMat);
+      bodyCore.rotation.x = Math.PI / 2;
+      bodyCore.scale.set(1.0, 1.0, 0.82);
+      bodyCore.position.set(0, isEnduro ? 0.78 : 0.68, -0.04);
+      this.bikeBodyGroup.add(bodyCore);
+
+      // Sculpted curved fuel tank!
+      const tank = new THREE.Mesh(new THREE.CapsuleGeometry(bodyW * 0.52, 0.34, 8, 14), accentMat);
+      tank.rotation.x = Math.PI / 2;
+      tank.scale.set(1.02, 1.0, 0.68);
+      tank.position.set(0, isEnduro ? 0.99 : 0.89, -0.25);
       this.bikeBodyGroup.add(tank);
 
-      // Seat
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.13, 0.82), seatMat);
-      seat.position.set(0, isEnduro ? 0.96 : 0.86, 0.32);
+      // Contoured rider/passenger seat
+      const seat = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.62, 6, 12), seatMat);
+      seat.rotation.x = Math.PI / 2;
+      seat.scale.set(1.05, 1.0, 0.42);
+      seat.position.set(0, isEnduro ? 0.96 : 0.86, 0.34);
       this.bikeBodyGroup.add(seat);
 
-      // Front fairing / nose cowl
+      // Aerodynamic nose cowl
       const nose = new THREE.Mesh(
-        new THREE.BoxGeometry(isSuper ? 0.58 : 0.4, isSuper ? 0.42 : 0.34, 0.42),
+        new THREE.CapsuleGeometry(isSuper ? 0.26 : 0.18, 0.24, 8, 12),
         primaryMat
       );
-      nose.position.set(0, isEnduro ? 1.06 : 0.92, -0.72);
-      nose.rotation.x = 0.24;
+      nose.rotation.x = Math.PI / 2 + 0.35;
+      nose.position.set(0, isEnduro ? 1.06 : 0.94, -0.68);
       this.bikeBodyGroup.add(nose);
 
-      // Windscreen on Sport / Enduro / Superbike
+      // Curved smoked windscreen on Sport / Enduro / Superbike
       if (bike.style !== 'commuter') {
         const visor = new THREE.Mesh(
-          new THREE.BoxGeometry(0.38, isEnduro ? 0.34 : 0.24, 0.04),
-          new THREE.MeshBasicMaterial({ color: 0x161b2e, transparent: true, opacity: 0.65 })
+          new THREE.CylinderGeometry(0.22, 0.24, isEnduro ? 0.34 : 0.24, 12, 1, true, -Math.PI * 0.38, Math.PI * 0.76),
+          new THREE.MeshPhysicalMaterial({ color: 0x0f172a, roughness: 0.08, clearcoat: 1.0, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
         );
-        visor.position.set(0, isEnduro ? 1.28 : 1.12, -0.78);
-        visor.rotation.x = -0.45;
+        visor.rotation.y = Math.PI;
+        visor.rotation.x = 0.42;
+        visor.position.set(0, isEnduro ? 1.24 : 1.1, -0.66);
         this.bikeBodyGroup.add(visor);
       }
 
-      // Rear metal parrilla (cargo rack) behind the seat
-      const rack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.44), chromeMat);
+      // Tubular metal parrilla (cargo rack)
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.44), chromeMat);
       rack.position.set(0, isEnduro ? 0.94 : 0.84, 0.86);
       this.bikeBodyGroup.add(rack);
     }
 
-    // Handlebars + mirrors
+    // Handlebars + rounded mirrors
     const barY = isEnduro ? 1.16 : isScooter ? 1.04 : 1.06;
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.86, 6), isSuper ? darkMat : chromeMat);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.88, 10), isSuper ? darkMat : chromeMat);
     bar.rotation.z = Math.PI / 2;
     bar.position.set(0, barY, -0.54);
     this.bikeBodyGroup.add(bar);
 
     for (const s of [-1, 1]) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.04), darkMat);
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.08, 6, 8), darkMat);
+      m.rotation.z = Math.PI / 2;
       m.position.set(s * 0.44, barY + 0.14, -0.56);
       this.bikeBodyGroup.add(m);
     }
 
     // Chrome exhaust pipe
-    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 0.92, 8), chromeMat);
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.92, 12), chromeMat);
     exhaust.rotation.x = Math.PI / 2 - 0.15;
     exhaust.position.set(0.28, 0.46, 0.46);
     this.bikeBodyGroup.add(exhaust);
 
-    // Front headlight + rear glowing brake light + Venezuelan moto plate!
+    // Glowing round front headlight + rear glowing brake light + additive brake glow + Venezuelan plate!
     const hl = new THREE.Mesh(
-      new THREE.BoxGeometry(0.26, 0.18, 0.08),
+      new THREE.SphereGeometry(0.13, 12, 10),
       new THREE.MeshBasicMaterial({ color: 0xfff8cc })
     );
-    hl.position.set(0, isEnduro ? 1.04 : 0.9, -0.92);
+    hl.position.set(0, isEnduro ? 1.04 : 0.9, -0.9);
     this.bikeBodyGroup.add(hl);
 
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.08), this.brakeLightMat);
-    tl.position.set(0, isScooter ? 0.72 : 0.84, 0.96);
+    const tl = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.22, 6, 8), this.brakeLightMat);
+    tl.rotation.z = Math.PI / 2;
+    tl.position.set(0, isScooter ? 0.72 : 0.84, 0.95);
     this.bikeBodyGroup.add(tl);
+
+    this.brakeGlow = createGlowSprite('rgba(255,50,65,0.95)', 'rgba(255,0,25,0.35)', 0.95, 0.95, 0.45);
+    this.brakeGlow.position.set(0, isScooter ? 0.72 : 0.84, 1.04);
+    this.bikeBodyGroup.add(this.brakeGlow);
 
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(0.34, 0.19),
@@ -326,48 +367,47 @@ export class PlayerBikeRig {
     plate.position.set(0, isScooter ? 0.54 : 0.64, 0.99);
     this.bikeBodyGroup.add(plate);
 
-    // Adjust turbo flame color to bike accent
     (this.turboFlameMesh.material as THREE.MeshBasicMaterial).color.setHex(bike.accentColor);
   }
 
   private buildRider(): THREE.Group {
     const g = new THREE.Group();
-    const jacketMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78, flatShading: true });
-    this.riderVestMat = new THREE.MeshStandardMaterial({ color: 0xffe033, roughness: 0.55, flatShading: true });
-    const jeansMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.85, flatShading: true });
-    this.riderHelmetMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.3 });
+    const jacketMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
+    this.riderVestMat = new THREE.MeshStandardMaterial({ color: 0xffe033, roughness: 0.48 });
+    const jeansMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.82 });
+    this.riderHelmetMat = new THREE.MeshPhysicalMaterial({ color: 0x0f172a, roughness: 0.16, metalness: 0.25, clearcoat: 1.0 });
     const visorMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
-    // Rider seated slightly forward
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.58, 0.3), jacketMat);
+    // Rounded CapsuleGeometry rider torso & chaleco
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.3, 6, 12), jacketMat);
     torso.position.set(0, 1.2, -0.02);
     torso.rotation.x = -0.28;
     g.add(torso);
 
-    // Reflective mototaxista vest stripes on back
-    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.42, 0.32), this.riderVestMat);
+    const vest = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.21, 0.36, 12), this.riderVestMat);
     vest.position.set(0, 1.2, -0.01);
     vest.rotation.x = -0.28;
     g.add(vest);
 
-    // Helmet + glossy cyan visor rim
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), this.riderHelmetMat);
+    // Glossy helmet + curved visor
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), this.riderHelmetMat);
     helmet.position.set(0, 1.62, -0.14);
     g.add(helmet);
 
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.1), visorMat);
+    const visor = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.18, 6, 8), visorMat);
+    visor.rotation.z = Math.PI / 2;
     visor.position.set(0, 1.62, -0.3);
     g.add(visor);
 
-    // Arms reaching forward to handlebars
+    // Rounded Capsule arms & legs
     for (const s of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.55), jacketMat);
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.42, 6, 8), jacketMat);
+      arm.rotation.x = Math.PI / 2 + 0.22;
+      arm.rotation.z = s * 0.18;
       arm.position.set(s * 0.29, 1.24, -0.32);
-      arm.rotation.x = 0.22;
-      arm.rotation.y = s * -0.18;
       g.add(arm);
 
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.2), jeansMat);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.36, 6, 8), jeansMat);
       leg.position.set(s * 0.24, 0.68, -0.08);
       leg.rotation.x = -0.32;
       g.add(leg);
@@ -376,35 +416,35 @@ export class PlayerBikeRig {
     return g;
   }
 
-  /** Passenger 1: Chamo Apurado (with backpack & arm that pumps in the air on stunts!) */
+  /** Passenger 1: Chamo Apurado (smooth Capsule body + backpack & celebratory arm!) */
   private buildChamoPassenger(): THREE.Group {
     const g = new THREE.Group();
-    const hoodieMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.78, flatShading: true });
-    const bagMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.65, flatShading: true });
-    const jeansMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85, flatShading: true });
-    const helmetMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 });
+    const hoodieMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.72 });
+    const bagMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.58 });
+    const jeansMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.82 });
+    const helmetMat = new THREE.MeshPhysicalMaterial({ color: 0xfacc15, roughness: 0.18, clearcoat: 1.0 });
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.54, 0.28), hoodieMat);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.28, 6, 12), hoodieMat);
     torso.position.set(0, 0.32, 0.14);
     torso.rotation.x = -0.15;
     g.add(torso);
 
-    // Student backpack on his back!
-    const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.44, 0.22), bagMat);
+    const backpack = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.22, 6, 10), bagMat);
+    backpack.scale.set(1.1, 1.0, 0.68);
     backpack.position.set(0, 0.34, 0.34);
     backpack.rotation.x = -0.15;
     g.add(backpack);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), helmetMat);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 12), helmetMat);
     head.position.set(0, 0.72, 0.08);
     g.add(head);
 
-    // Left arm holding rider; right arm raises when hyped!
-    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.42), hoodieMat);
+    const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.32, 6, 8), hoodieMat);
+    leftArm.rotation.x = Math.PI / 2;
     leftArm.position.set(-0.26, 0.34, -0.06);
     g.add(leftArm);
 
-    const armGeo = new THREE.BoxGeometry(0.12, 0.46, 0.12);
+    const armGeo = new THREE.CapsuleGeometry(0.062, 0.34, 6, 8);
     armGeo.translate(0, 0.2, 0);
     this.chamoRightArm = new THREE.Mesh(armGeo, hoodieMat);
     this.chamoRightArm.position.set(0.28, 0.44, 0.12);
@@ -412,58 +452,58 @@ export class PlayerBikeRig {
     g.add(this.chamoRightArm);
 
     for (const s of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.44, 0.18), jeansMat);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.32, 6, 8), jeansMat);
       leg.position.set(s * 0.25, -0.1, 0.06);
       g.add(leg);
     }
     return g;
   }
 
-  /** Passenger 2: Señora Nerviosa (floral blouse, white bun/scarf, purse, clutching tight & ducking!) */
+  /** Passenger 2: Señora Nerviosa (smooth Capsule body, white bun, headscarf & purse!) */
   private buildSenoraPassenger(): THREE.Group {
     const g = new THREE.Group();
-    const blouseMat = new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.8, flatShading: true });
-    const skirtMat = new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.85, flatShading: true });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.8 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd99b72, roughness: 0.7 });
-    const purseMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.5 });
+    const blouseMat = new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.72 });
+    const skirtMat = new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.8 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd99b72, roughness: 0.65 });
+    const purseMat = new THREE.MeshPhysicalMaterial({ color: 0xf43f5e, roughness: 0.32, clearcoat: 0.6 });
 
     this.senoraUpperBody = new THREE.Group();
     this.senoraUpperBody.position.set(0, 0.06, 0.14);
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.5, 0.3), blouseMat);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.26, 6, 12), blouseMat);
     torso.position.set(0, 0.24, 0);
     this.senoraUpperBody.add(torso);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), skinMat);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), skinMat);
     head.position.set(0, 0.62, -0.02);
     this.senoraUpperBody.add(head);
 
-    // Classic señora white bun + colorful headscarf
-    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), hairMat);
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), hairMat);
     bun.position.set(0, 0.68, 0.14);
     this.senoraUpperBody.add(bun);
 
-    const scarf = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 8), purseMat);
+    const scarf = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), purseMat);
     scarf.scale.set(1, 0.75, 1);
     scarf.position.set(0, 0.69, -0.01);
     this.senoraUpperBody.add(scarf);
 
-    // Clutching both arms around the driver + handbag on side!
     for (const s of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.46), blouseMat);
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.34, 6, 8), blouseMat);
+      arm.rotation.x = Math.PI / 2;
       arm.position.set(s * 0.27, 0.28, -0.18);
       this.senoraUpperBody.add(arm);
     }
 
-    const purse = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.26, 0.3), purseMat);
+    const purse = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.14, 6, 10), purseMat);
+    purse.scale.set(0.6, 1, 1.15);
     purse.position.set(0.32, 0.12, 0.08);
     this.senoraUpperBody.add(purse);
 
     g.add(this.senoraUpperBody);
 
     for (const s of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.2), skirtMat);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.3, 6, 8), skirtMat);
       leg.position.set(s * 0.24, -0.12, 0.06);
       g.add(leg);
     }
@@ -696,8 +736,13 @@ export class PlayerBikeRig {
     if (this.frontWheel) this.frontWheel.rotation.x = this.wheelSpin;
     if (this.rearWheel) this.rearWheel.rotation.x = this.wheelSpin;
 
-    // Glowing bright brake light when braking!
+    // Glowing bright brake light + halo pulse when braking!
     this.brakeLightMat.color.setHex(braking ? 0xff2222 : 0x99121a);
+    if (this.brakeGlow) {
+      const gm = this.brakeGlow.material as THREE.SpriteMaterial;
+      gm.opacity = braking ? 0.95 : 0.38;
+      this.brakeGlow.scale.setScalar(braking ? 1.45 : 0.85);
+    }
 
     // Flickering nitro exhaust flame
     this.turboFlameMesh.visible = turboActive;
